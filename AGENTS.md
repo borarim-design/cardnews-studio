@@ -437,7 +437,8 @@ DOM-free (pure string work on `title`/`body`), so it runs in Node. Signals and p
 | # | Condition | Layout | Sample reason |
 | --- | --- | --- | --- |
 | 1 | `role === 'cover'` or `index === 0`, `bgType === 'photo'` with `photo.src` | `magazine` | 표지에 사진을 크게 살리고 아래에 제목을 앉히는 배치예요 |
-| 2 | `role === 'cover'` or `index === 0`, no photo | `big-cover` | 첫 장은 큰 제목으로 눈을 잡는 게 저장·클릭에 유리해요 |
+| 2 | `role === 'cover'` or `index === 0`, no photo, `charCount(title) ≤ 32` | `big-cover` | 첫 장은 큰 제목으로 눈을 잡는 게 저장·클릭에 유리해요 |
+| 2b | cover with an empty title, or a title longer than 32 chars | `classic` | 표지 제목이 길어 기본 중앙형이 읽기 편해요 |
 | 3 | `role === 'ending'` or last index, body has ≥ 4 non-empty lines | `badge-list` | 마지막 장에 챙길 항목이 여러 줄이라 리스트형이 읽기 좋아요 |
 | 4 | `role === 'ending'` or last index | `quote` | 마지막 한 문장은 인용구처럼 강조하면 여운이 남아요 |
 | 5 | photo background on a body card | `magazine` | 사진 배경을 살리고 글은 아래쪽에 두는 배치예요 |

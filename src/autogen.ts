@@ -209,6 +209,12 @@ export function recommendLayout(card: Card, index: number, total: number): Layou
     if (hasPhoto) {
       return { layout: 'magazine', reason: '표지에 사진을 크게 살리고 아래에 제목을 앉히는 배치예요' };
     }
+    if (!title) {
+      return { layout: 'classic', reason: '표지 제목이 비어 있어 기본 중앙형으로 둡니다' };
+    }
+    if (charCount(title) > 32) {
+      return { layout: 'classic', reason: '표지 제목이 길어 기본 중앙형이 읽기 편해요' };
+    }
     return { layout: 'big-cover', reason: '첫 장은 큰 제목으로 눈을 잡는 게 저장·클릭에 유리해요' };
   }
 
