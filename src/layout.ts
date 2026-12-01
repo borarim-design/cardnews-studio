@@ -1,5 +1,7 @@
-import type { Align, Card, Deco, Doc, GridPos, Ratio, ThemeStyle } from './types';
+import type { Align, Card, CardLayoutPreset, Deco, Doc, GridPos, Ratio, ThemeStyle } from './types';
+import { DEFAULT_LAYOUT } from './types';
 import { cssFont, nearestWeight } from './fonts';
+import { isLight, mix, withAlpha } from './colors';
 import { parseRuns } from './format';
 import type { Run } from './format';
 
@@ -85,6 +87,12 @@ export interface TextBlock {
   shadow: { color: string; blur: number } | null;
 }
 
+export interface RectGradient {
+  from: string;
+  to: string;
+  angle: number;
+}
+
 export interface RectShape {
   x: number;
   y: number;
@@ -92,6 +100,8 @@ export interface RectShape {
   h: number;
   r: number;
   fill?: string;
+  /** 있으면 fill 대신 사각형 영역에 이 선형 그라데이션을 칠한다(스크림용) */
+  grad?: RectGradient;
   stroke?: string;
   lw?: number;
 }
@@ -524,17 +534,499 @@ function decoShapes(deco: Deco, box: Box, style: ThemeStyle, H: number): { rects
   return { rects, ellipses };
 }
 
+/* ---------------------------------------------------------------- 레이아웃 프리셋 */
+
+export const LAYOUT_PRESET_LABEL: Record<CardLayoutPreset, string> = {
+  classic: '기본 중앙형',
+  magazine: '하단 매거진형',
+  'badge-list': '배지 리스트형',
+  quote: '인용구 강조형',
+  split: '상하 분할형',
+  'big-cover': '빅타이틀 표지형',
+};
+
+interface Ctx {
+  card: Card;
+  st: ThemeStyle;
+  frame: Box;
+  H: number;
+  hlOn: boolean;
+  /** 배경이 사진인가 */
+  photo: boolean;
+}
+
+interface Placed {
+  blocks: TextBlock[];
+  rects: RectShape[];
+  chips: Chip[];
+}
+
+function titleOpts(c: Ctx, over: Partial<Omit<BlockOpts, 'size' | 'maxW'>> = {}): Omit<BlockOpts, 'size' | 'maxW'> {
+  const st = c.st;
+  return {
+    family: st.titleFont,
+    weight: st.titleWeight,
+    ls: st.titleLetterSpacing,
+    lineHeight: st.titleLineHeight,
+    color: st.textColor,
+    align: st.align,
+    hlOn: c.hlOn,
+    stroke: st.outline ? { color: st.outlineColor, width: st.outlineWidth } : null,
+    shadow: st.shadow ? { color: st.shadowColor, blur: st.shadowBlur } : null,
+    ...over,
+  };
+}
+
+function bodyOpts(c: Ctx, over: Partial<Omit<BlockOpts, 'size' | 'maxW'>> = {}): Omit<BlockOpts, 'size' | 'maxW'> {
+  const st = c.st;
+  return {
+    family: st.bodyFont,
+    weight: st.bodyWeight,
+    ls: st.bodyLetterSpacing,
+    lineHeight: st.bodyLineHeight,
+    color: c.card.title.trim() ? st.subColor : st.textColor,
+    align: st.align,
+    hlOn: c.hlOn,
+    stroke: st.outline ? { color: st.outlineColor, width: st.outlineWidth } : null,
+    shadow: st.shadow ? { color: st.shadowColor, blur: st.shadowBlur } : null,
+    ...over,
+  };
+}
+
+/** 제목을 주어진 폭·높이 안에 들어가도록 줄여서 만든다. */
+function fitText(
+  raw: string,
+  size: number,
+  o: Omit<BlockOpts, 'size' | 'maxW'>,
+  maxW: number,
+  maxHeight: number,
+): TextBlock {
+  const fit = fitTitleSize(raw, size, maxW, 60, maxHeight, o);
+  return makeBlock(raw, fit, o, maxW);
+}
+
+/** k(0.5~1) 배율로 만든 블록이 limit 안에 들어올 때까지 줄인다. */
+function fitScale(build: (k: number) => { blocks: TextBlock[]; total: number }, limit: number): TextBlock[] {
+  let k = 1;
+  let r = build(1);
+  let guard = 0;
+  while (r.total > limit && k > 0.52 && guard < 16) {
+    k *= 0.93;
+    r = build(k);
+    guard += 1;
+  }
+  return r.blocks;
+}
+
+/** 블록을 위에서부터 gap 간격으로 쌓고 마지막 y 를 돌려준다. */
+function stackBlocks(blocks: TextBlock[], top: number, gap: number): number {
+  let y = top;
+  for (let i = 0; i < blocks.length; i += 1) {
+    if (i > 0) y += gap;
+    blocks[i].top = y;
+    y += blocks[i].height;
+  }
+  return y - top;
+}
+
+function stackHeight(blocks: TextBlock[], gap: number): number {
+  return blocks.reduce((n, b, i) => n + b.height + (i ? gap : 0), 0);
+}
+
+/** 사진 위 글자를 살리는 스크림 색 — 글자가 밝으면 어둡게, 어두우면 밝게 깐다. */
+function scrim(textColor: string, alpha: number): string {
+  return isLight(textColor) ? `rgba(0, 0, 0, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+}
+
+/** 테마 배경 위에 한 단 올라온 면(분할형 하단 카드) */
+function panelSurface(st: ThemeStyle): string {
+  if (st.bgType === 'photo') return isLight(st.textColor) ? 'rgba(18, 18, 20, 0.62)' : 'rgba(255, 255, 255, 0.9)';
+  const bg = st.bgType === 'gradient' ? mix(st.gradFrom, st.gradTo, 0.5) : st.bgSolid;
+  return isLight(bg) ? mix(bg, '#000000', 0.07) : mix(bg, '#FFFFFF', 0.1);
+}
+
+function isBodyCard(card: Card): boolean {
+  return card.role === 'body';
+}
+
+/* --- 2. magazine: 상단 55~60% 비우고 하단 1/3 에 글 ------------------------- */
+
+function layoutMagazine(c: Ctx): Placed {
+  const { card, st, frame, H } = c;
+  const rects: RectShape[] = [];
+  const top = Math.max(frame.y, Math.round(H * 0.55));
+  const bottom = H - Math.round(H * 0.14);
+  const box: Box = { x: frame.x, y: top, w: frame.w, h: Math.max(180, bottom - top) };
+
+  if (c.photo) {
+    rects.push({
+      x: 0,
+      y: Math.round(H * 0.5),
+      w: CANVAS_W,
+      h: H - Math.round(H * 0.5),
+      r: 0,
+      grad: { from: scrim(st.textColor, 0), to: scrim(st.textColor, 0.75), angle: 180 },
+    });
+  } else {
+    const ruleW = 96;
+    const rx = st.align === 'center' ? box.x + (box.w - ruleW) / 2 : st.align === 'right' ? box.x + box.w - ruleW : box.x;
+    rects.push({ x: rx, y: box.y - 34, w: ruleW, h: 8, r: 4, fill: st.accent });
+  }
+
+  const baseTitle = isBodyCard(card) ? Math.round(st.bodySize * 1.46) : Math.round(st.titleSize * 0.94);
+  const build = (k: number) => {
+    const blocks: TextBlock[] = [];
+    if (card.title.trim()) {
+      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c), box.w, Math.round(box.h * 0.55)));
+    }
+    if (card.body.trim()) {
+      blocks.push(
+        fitText(card.body, Math.round(st.bodySize * 0.95 * k), bodyOpts(c), box.w, Math.round(box.h * 0.55)),
+      );
+    }
+    const gap = Math.round(st.bodySize * 0.6 * k);
+    return { blocks, total: stackHeight(blocks, gap) };
+  };
+  const blocks = fitScale(build, box.h);
+  const gap = Math.round(st.bodySize * 0.6);
+  const total = stackHeight(blocks, gap);
+  stackBlocks(blocks, box.y + Math.max(0, box.h - total), gap);
+  for (const b of blocks) b.x = box.x;
+  return { blocks, rects, chips: [] };
+}
+
+/* --- 3. badge-list: 알약 배지 + 좌측 정렬 리스트 --------------------------- */
+
+function badgeText(card: Card, index: number): string {
+  if (card.role === 'cover') return 'COVER';
+  if (card.role === 'ending') return 'ENDING';
+  return String(index + 1).padStart(2, '0');
+}
+
+function layoutBadgeList(c: Ctx, index: number): Placed {
+  const { card, st, frame } = c;
+  const rects: RectShape[] = [];
+  const chips: Chip[] = [];
+  const box: Box = { ...frame };
+
+  const badgeSize = Math.max(24, Math.round(st.bodySize * 0.62));
+  const padX = Math.round(badgeSize * 0.72);
+  const padY = Math.round(badgeSize * 0.3);
+  const badgeH = Math.round(badgeSize * 1.14 + padY * 2);
+  chips.push({
+    text: badgeText(card, index),
+    x: box.x,
+    y: box.y + padY,
+    size: badgeSize,
+    weight: 700,
+    family: 'Pretendard',
+    color: st.accentText,
+    align: 'left',
+    bg: { color: st.accent, radius: 999, padX, padY },
+  });
+
+  const textTop = box.y + badgeH + 40;
+  const baseTitle = isBodyCard(card) ? Math.round(st.bodySize * 1.5) : Math.round(st.titleSize * 0.86);
+  const build = (k: number) => {
+    const blocks: TextBlock[] = [];
+    if (card.title.trim()) {
+      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c, { align: 'left' }), box.w, Math.round((box.h - badgeH) * 0.45)));
+    }
+    if (card.body.trim()) {
+      blocks.push(
+        fitText(
+          card.body,
+          Math.round(st.bodySize * 0.96 * k),
+          bodyOpts(c, { align: 'left' }),
+          box.w - 34,
+          Math.round((box.h - badgeH) * 0.7),
+        ),
+      );
+    }
+    const gap = Math.round(st.bodySize * (card.title.trim() ? 0.66 : 0.5) * k);
+    return { blocks, total: stackHeight(blocks, gap) };
+  };
+  const avail = box.h - badgeH - 40;
+  let blocks = fitScale(build, avail);
+  const gap = Math.round(st.bodySize * (card.title.trim() ? 0.66 : 0.5));
+  // 짧은 장은 빈 공간만 남지 않도록 조금 키운다
+  let total = stackHeight(blocks, gap);
+  if (total < avail * 0.66) {
+    let k = 1;
+    for (let guard = 0; guard < 14; guard += 1) {
+      const next = k * 1.06;
+      const trial = build(next);
+      if (trial.total > avail * 0.9) break;
+      k = next;
+      blocks = trial.blocks;
+      total = trial.total;
+    }
+  }
+  stackBlocks(blocks, textTop, gap);
+
+  // 본문 왼쪽의 얇은 포인트 라인 (리스트 느낌)
+  const bodyBlock = blocks[blocks.length - 1];
+  if (blocks.length && card.body.trim()) {
+    rects.push({ x: box.x, y: bodyBlock.top - 6, w: 6, h: bodyBlock.height + 12, r: 3, fill: st.accent });
+    for (const b of blocks) if (b !== bodyBlock) b.x = box.x;
+    bodyBlock.x = box.x + 26;
+  }
+  for (const b of blocks) if (b.x === 0) b.x = box.x;
+  return { blocks, rects, chips };
+}
+
+/* --- 4. quote: 큰 따옴표 + 포인트 라인 ----------------------------------- */
+
+function layoutQuote(c: Ctx): Placed {
+  const { card, st, frame, H } = c;
+  const rects: RectShape[] = [];
+  const box: Box = { x: frame.x, y: frame.y, w: frame.w, h: frame.h };
+  const centered = st.align === 'center';
+  const textW = Math.round(box.w * (centered ? 0.96 : 0.94));
+  const textX = centered ? box.x + (box.w - textW) / 2 : box.x + 40;
+
+  if (c.photo) {
+    rects.push({
+      x: Math.round(CANVAS_W * 0.04),
+      y: Math.round(H * 0.16),
+      w: Math.round(CANVAS_W * 0.92),
+      h: Math.round(H * 0.66),
+      r: 44,
+      fill: scrim(st.textColor, 0.42),
+    });
+  }
+
+  const baseTitle = isBodyCard(card) ? Math.round(st.bodySize * 1.66) : Math.round(st.titleSize * 0.96);
+  const quoteSize = Math.round(baseTitle * 0.86);
+  const build = (k: number) => {
+    const blocks: TextBlock[] = [];
+    if (card.title.trim()) {
+      blocks.push(
+        fitText(card.title, Math.round(baseTitle * k), titleOpts(c, { align: st.align }), textW, Math.round(box.h * 0.42)),
+      );
+    }
+    if (card.body.trim()) {
+      blocks.push(
+        fitText(card.body, Math.round(st.bodySize * 1.04 * k), bodyOpts(c, { align: st.align }), textW, Math.round(box.h * 0.42)),
+      );
+    }
+    const gap = Math.round(st.bodySize * 0.72 * k);
+    return { blocks, total: stackHeight(blocks, gap) };
+  };
+  const markH = Math.round(quoteSize * 0.9);
+  const blocks = fitScale(build, box.h - markH);
+  const gap = Math.round(st.bodySize * 0.72);
+  const total = stackHeight(blocks, gap);
+  const contentH = total + markH + 18;
+  const top = box.y + Math.max(0, Math.round((box.h - contentH) * 0.5));
+  for (const b of blocks) b.x = textX;
+
+  const mark: TextBlock = {
+    x: 0,
+    lines: [
+      {
+        runs: [{ text: '\u201C', hl: false, x: 0, w: measureText('\u201C', cssFont(st.titleFont, st.titleWeight, quoteSize), 0) }],
+        w: 0,
+        y: 0,
+        h: Math.round(quoteSize * 1.1),
+        blank: false,
+      },
+    ],
+    size: quoteSize,
+    family: st.titleFont,
+    weight: st.titleWeight,
+    ls: 0,
+    color: withAlpha(st.accent, isLight(st.bgType === 'gradient' ? st.gradFrom : st.bgSolid) ? 0.9 : 0.85),
+    align: st.align,
+    height: Math.round(quoteSize * 1.1),
+    top,
+    stroke: null,
+    shadow: null,
+  };
+  mark.x = centered ? box.x + box.w / 2 : textX;
+  if (!centered) mark.lines[0].runs[0].x = 0;
+  if (centered) {
+    const w = mark.lines[0].runs[0].w;
+    mark.lines[0].runs[0].x = -w / 2;
+  }
+  const allBlocks = [mark, ...blocks];
+  stackBlocks(blocks, top + markH + 18, gap);
+
+  const last = blocks[blocks.length - 1];
+  if (blocks.length && !centered) {
+    rects.push({ x: textX - 28, y: top + 4, w: 8, h: Math.max(60, last.top + last.height - top - 8), r: 4, fill: st.accent });
+  }
+  return { blocks: allBlocks, rects, chips: [] };
+}
+
+/* --- 5. split: 상단 포인트 블록 + 하단 카드 ------------------------------ */
+
+function layoutSplit(c: Ctx): Placed {
+  const { card, st, frame } = c;
+  const rects: RectShape[] = [];
+  const hasTitle = !!card.title.trim();
+  const hasBody = !!card.body.trim();
+  if (!hasTitle && !hasBody) {
+    return { blocks: placeBlocks(card, st, frame, c.hlOn), rects, chips: [] };
+  }
+
+  const gapPx = 22;
+  const topH = hasBody ? Math.round(frame.h * 0.42) : frame.h;
+  const topRect: Box = { x: frame.x, y: frame.y, w: frame.w, h: topH };
+  const panel: Box = hasTitle
+    ? { x: frame.x, y: frame.y + topH + gapPx, w: frame.w, h: Math.max(120, frame.h - topH - gapPx) }
+    : { ...frame };
+  const radius = 34;
+
+  if (hasTitle) rects.push({ x: topRect.x, y: topRect.y, w: topRect.w, h: topRect.h, r: radius, fill: st.accent });
+  if (hasBody) rects.push({ x: panel.x, y: panel.y, w: panel.w, h: panel.h, r: radius, fill: panelSurface(st) });
+
+  const innerX = 40;
+  const baseTitle = isBodyCard(card) ? Math.round(st.bodySize * 1.6) : Math.round(st.titleSize * 0.8);
+  const titleW = topRect.w - innerX * 2;
+  const blocks: TextBlock[] = [];
+  let bodyBlock: TextBlock | null = null;
+  let titleBlock: TextBlock | null = null;
+  if (card.title.trim()) {
+    titleBlock = fitText(
+      card.title,
+      baseTitle,
+      titleOpts(c, { align: 'left', color: st.accentText, stroke: null, shadow: null }),
+      titleW,
+      topRect.h - 48,
+    );
+    titleBlock.x = topRect.x + innerX;
+    blocks.push(titleBlock);
+  }
+  if (card.body.trim()) {
+    bodyBlock = fitText(
+      card.body,
+      Math.round(st.bodySize * 0.98),
+      bodyOpts(c, { align: 'left', color: st.textColor }),
+      panel.w - innerX * 2,
+      panel.h - 48,
+    );
+    bodyBlock.x = panel.x + innerX;
+    blocks.push(bodyBlock);
+  }
+  if (titleBlock) {
+    titleBlock.top = topRect.y + Math.max(12, Math.round((topRect.h - titleBlock.height) / 2));
+  }
+  if (bodyBlock) {
+    bodyBlock.top = panel.y + Math.max(12, Math.round((panel.h - bodyBlock.height) / 2));
+  }
+  return { blocks, rects, chips: [] };
+}
+
+/* --- 6. big-cover: 큰 제목 훅 ------------------------------------------- */
+
+function layoutBigCover(c: Ctx): Placed {
+  const { card, st, frame, H } = c;
+  const rects: RectShape[] = [];
+  const box: Box = { ...frame };
+  if (c.photo) {
+    rects.push({
+      x: 0,
+      y: Math.round(H * 0.2),
+      w: CANVAS_W,
+      h: Math.round(H * 0.62),
+      r: 0,
+      grad: { from: scrim(st.textColor, 0), to: scrim(st.textColor, 0.62), angle: 180 },
+    });
+    rects.push({
+      x: 0,
+      y: Math.round(H * 0.51),
+      w: CANVAS_W,
+      h: Math.round(H * 0.31),
+      r: 0,
+      grad: { from: scrim(st.textColor, 0.62), to: scrim(st.textColor, 0), angle: 180 },
+    });
+  }
+
+  const body = card.body.trim();
+  const bodyShort = body.length > 0 && body.length <= 60 && !body.includes('\n');
+  const baseTitle = Math.round(st.titleSize * 1.34);
+  const build = (k: number) => {
+    const blocks: TextBlock[] = [];
+    if (body && bodyShort) {
+      blocks.push(
+        fitText(
+          body,
+          Math.round(st.bodySize * 0.82 * k),
+          bodyOpts(c, { align: st.align, ls: st.bodyLetterSpacing + 1.5, color: st.subColor }),
+          box.w,
+          Math.round(box.h * 0.2),
+        ),
+      );
+    }
+    if (card.title.trim()) {
+      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c), box.w, Math.round(box.h * 0.68)));
+    }
+    if (body && !bodyShort) {
+      blocks.push(
+        fitText(body, Math.round(st.bodySize * 0.86 * k), bodyOpts(c), box.w, Math.round(box.h * 0.24)),
+      );
+    }
+    const gap = Math.round(st.bodySize * 0.84 * k);
+    return { blocks, total: stackHeight(blocks, gap) };
+  };
+  const blocks = fitScale(build, box.h * 0.94);
+  const gap = Math.round(st.bodySize * 0.84);
+  const total = stackHeight(blocks, gap);
+  const top = box.y + Math.max(0, Math.round((box.h - total) * 0.48));
+  stackBlocks(blocks, top, gap);
+  for (const b of blocks) b.x = box.x;
+
+  const titleIdx = body && bodyShort ? 1 : 0;
+  const titleBlock = card.title.trim() ? blocks[titleIdx] : undefined;
+  if (titleBlock) {
+    const barW = 132;
+    const bx = st.align === 'center' ? box.x + (box.w - barW) / 2 : st.align === 'right' ? box.x + box.w - barW : box.x;
+    rects.push({ x: bx, y: titleBlock.top + titleBlock.height + 26, w: barW, h: 12, r: 6, fill: st.accent });
+  }
+  return { blocks, rects, chips: [] };
+}
+
+function layoutPreset(
+  preset: CardLayoutPreset,
+  c: Ctx,
+  index: number,
+): Placed {
+  switch (preset) {
+    case 'magazine':
+      return layoutMagazine(c);
+    case 'badge-list':
+      return layoutBadgeList(c, index);
+    case 'quote':
+      return layoutQuote(c);
+    case 'split':
+      return layoutSplit(c);
+    case 'big-cover':
+      return layoutBigCover(c);
+    default:
+      return { blocks: placeBlocks(c.card, c.st, c.frame, c.hlOn), rects: [], chips: [] };
+  }
+}
+
 /* ---------------------------------------------------------------- 메인 */
 
 export function layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, pageTotal: number): CardLayout {
   const st = card.style;
   const H = RATIO_H[doc.ratio];
   const box = contentBox(deco, st.paddingX, H);
+  const preset: CardLayoutPreset = st.layout ?? DEFAULT_LAYOUT;
+  const photoSource = st.bgType === 'photo' ? st.photo : null;
 
-  const blocks = placeBlocks(card, st, box, doc.useBrackets);
-  const { rects, ellipses } = decoShapes(deco, box, st, H);
+  const placed = layoutPreset(
+    preset,
+    { card, st, frame: box, H, hlOn: doc.useBrackets, photo: !!photoSource },
+    pageIndex,
+  );
+  const blocks = placed.blocks;
+  const { rects: decoRects, ellipses } = decoShapes(deco, box, st, H);
+  const rects: RectShape[] = [...decoRects, ...placed.rects];
 
-  const chips: Chip[] = [];
+  const chips: Chip[] = [...placed.chips];
   const chipMargin = deco === 'browser' ? 52 : 44;
   if (doc.watermark.on) {
     const size = doc.watermark.size;
@@ -572,8 +1064,6 @@ export function layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, 
           : undefined,
     });
   }
-
-  const photoSource = st.bgType === 'photo' ? st.photo : null;
 
   return {
     w: CANVAS_W,

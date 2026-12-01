@@ -14,10 +14,11 @@ React + TypeScript + Vite 로 만들었고, 서버 없이 브라우저에서만 
 | 알아둘 것 | 요약 |
 | --- | --- |
 | 실행 형태 | 서버·API·인증 없는 정적 SPA. 상태는 브라우저 `localStorage['cardnews-studio:v1']` 의 `Doc` JSON 하나 |
-| 문서 스키마 | `Doc { themeId, ratio, cards[], watermark, pageNumber, showGuides, useBrackets }` / `Card { id, role, title, body, style }` / `CardStyle`(폰트·크기·색·배경·사진 등 전체 필드 필수) |
+| 문서 스키마 | `Doc { themeId, ratio, cards[], watermark, pageNumber, showGuides, useBrackets, autoLayout }` / `Card { id, role, title, body, style }` / `CardStyle`(폰트·크기·색·배경·사진 + `layout` 등 전체 필드 필수) |
 | ID·프리셋 | 테마 6종(`taptap` `charcoal` `editorial` `retro` `wedding` `handwriting`) · 폰트 13종(패밀리명 기준, 웨이트 표 포함) · 비율 `4:5`=1080×1350, `1:1`=1080×1080, `9:16`=1080×1920 |
 | 텍스트 문법 | `[단어]` = 형광펜 강조(`useBrackets`), `\n` = 강제 줄바꿈, 빈 줄 = 여백(형광펜 안 칠해짐) |
-| 자동 분할 | `generateCards(text, style)` → 문단·불릿·문장 단위로 3~10장, 첫 장 표지 / 마지막 장 엔딩 |
+| 자동 분할 | `generateCards(text, style, { autoLayout })` → 문단·불릿·문장 단위로 3~10장, 첫 장 표지 / 마지막 장 엔딩 (+ 장마다 어울리는 글 배치 추천) |
+| 글 배치 | `CardLayoutPreset` 6종(`classic` `magazine` `badge-list` `quote` `split` `big-cover`) + `recommendLayout(card, index, total)` 자동 추천 |
 | 렌더링 | `layoutCard()` → `layoutFor()`/`prepareAssets()` → `drawLayout()` — 미리보기와 PNG 가 같은 함수·같은 1080 기준 좌표 |
 | 연동 경로 A | 헤드리스 브라우저(Playwright): `localStorage` 에 `Doc` 주입 → 새로고침 → `[data-testid="preview-canvas"]` 추출 또는 `[data-testid="export-zip"]` 다운로드 (코드 수정 불필요) |
 | 연동 경로 B | 모듈 재사용/JSON Import: `autogen.ts`·`layout.ts`·`render.ts` 재사용, URL query·JSON import 를 추가할 때 건드릴 파일(`doc.ts`, `App.tsx`) 명시 |
@@ -31,6 +32,7 @@ React + TypeScript + Vite 로 만들었고, 서버 없이 브라우저에서만 
 | --- | --- |
 | 한 벌 자동 생성 | 긴 글·블로그 초안·메모를 붙여넣고 **✨ 카드뉴스 한 벌 만들기** → 첫 문단은 표지, 문단·불릿은 본문 카드, 마지막은 엔딩 카드로 3~10장 자동 분할 |
 | 카드 편집 | 빈 장 추가, 복제, 삭제, ↑↓ 이동, 썸네일 드래그로 순서 변경, 장별 역할(표지/본문/엔딩) 변경 |
+| 글 배치 6종 + 자동 추천 | 기본 중앙형 · 하단 매거진형 · 배지 리스트형 · 인용구 강조형 · 상하 분할형 · 빅타이틀 표지형. 장의 역할·사진 유무·글 모양을 보고 어울리는 배치를 6종 중에서 추천해 주고, 한 장에 적용하거나 전체 장에 한 번에 적용 |
 | 테마 6종 원클릭 | 라임 탭탭 매거진 · 다크 차콜 · 미니멀 에디토리얼 · 레트로 픽셀 · 파스텔 웨딩 · 손글씨 다이어리. 한 번 누르면 전 장의 배경·폰트·색이 동기화되고, 장별 커스텀도 가능 |
 | 무료 폰트 13종 | 프리텐다드, 지마켓산스, 페이퍼로지, 카페24 써라운드, 도현체, 갈무리11, 나눔명조, 주아체, 검은고딕, 나눔손글씨 펜, 마루부리, 개구체, 베이글팻원 (모두 상업적 사용 가능) |
 | 배경 | 단색 / 그라데이션(각도) / **사진 업로드**(확대·위치·어둡기·흐림) |
@@ -43,7 +45,7 @@ React + TypeScript + Vite 로 만들었고, 서버 없이 브라우저에서만 
 
 ## 화면
 
-- **모바일(390×844)**: 상단 카드 미리보기 → 가로 썸네일 바 → 4개 탭(`✨ 자동생성` / `🎨 테마·배경` / `✍️ 글·강조` / `📐 비율·안전영역`) → 스크롤 패널
+- **모바일(390×844)**: 상단 카드 미리보기 → 가로 썸네일 바 → 4개 탭(`✨ 자동생성` / `🎨 테마·배경` / `✍️ 글·강조` / `📐 비율·안전영역`) → 스크롤 패널 (`글·강조` 탭 맨 위에 글 배치 6종 선택·추천)
 - **데스크톱(900px~)**: 좌측 편집 패널 + 우측 대형 미리보기 + 하단 썸네일 바
 
 ## 미리보기와 결과물이 같은 픽셀인 이유
@@ -80,12 +82,15 @@ npm run check:static
 npm i -D playwright && npx playwright install chromium
 CHROME_PATH=<chromium 경로> npm run e2e
 
-# 3) PNG 픽셀 검증 (해상도, 미리보기=내보내기, ZIP 내용, 빈 줄 형광펜)
+# 3) PNG 픽셀 검증 (해상도, 미리보기=내보내기, ZIP 내용, 빈 줄 형광펜, 레이아웃 6종)
 python3 scripts/verify-png.py
+
+# 4) 눈으로 보는 용도: 테마 6종 × 레이아웃 6종 + 사진 배경 3종을 PNG 로 떠서 tests/gallery/ 에 저장
+CHROME_PATH=<chromium 경로> node scripts/layout-gallery.mjs
 ```
 
 E2E 가 확인하는 것: 위 기능 표의 자동 생성/카드 조작/테마 전환/비율/가이드/사진 배경/텍스트 편집/PNG·ZIP 다운로드,
-모바일 4개 영역 비겹침·가로 스크롤 없음, 데스크톱 2단 레이아웃, 콘솔 에러 0.
+레이아웃 6종 선택·추천 배지·장별/전체 추천 적용, 모바일 4개 영역 비겹침·가로 스크롤 없음, 데스크톱 2단 레이아웃, 콘솔 에러 0.
 스크린샷과 결과는 `tests/artifacts/` 에 남습니다.
 
 ## 배포 (GitHub Pages)

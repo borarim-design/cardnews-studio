@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Card, CardStyle, Doc } from './types';
+import type { Card, CardLayoutPreset, CardStyle, Doc } from './types';
 import { applyTheme, defaultDoc, emptyCard, loadDoc, moveCard, saveDoc, uid } from './doc';
 import { getTheme, styleFromTheme } from './themes';
-import { generateCards } from './autogen';
-import { RATIO_H } from './layout';
+import { applyRecommendedLayouts, generateCards, recommendLayout } from './autogen';
+import { LAYOUT_PRESET_LABEL, RATIO_H } from './layout';
 import {
   downloadBlob,
   exportAllSequential,
@@ -84,17 +84,47 @@ export default function App() {
 
   const onGenerate = useCallback(
     (text: string) => {
-      const cards = generateCards(text, styleFromTheme(doc.themeId));
+      const cards = generateCards(text, styleFromTheme(doc.themeId), { autoLayout: doc.autoLayout });
       if (!cards.length) {
         notify('글이 비어 있어 카드를 만들지 못했어요');
         return;
       }
       setDoc((d) => ({ ...d, cards }));
       setCurrentId(cards[0].id);
-      notify(`${cards.length}장 카드뉴스를 만들었어요`);
+      notify(
+        doc.autoLayout
+          ? `${cards.length}장 카드뉴스를 만들고 배치도 추천했어요`
+          : `${cards.length}장 카드뉴스를 만들었어요`,
+      );
     },
-    [doc.themeId, notify],
+    [doc.themeId, doc.autoLayout, notify],
   );
+
+  const onPickLayout = useCallback(
+    (layout: CardLayoutPreset) => {
+      updateStyle({ layout });
+      notify(`‘${LAYOUT_PRESET_LABEL[layout]}’ 배치로 바꿨어요`);
+    },
+    [notify, updateStyle],
+  );
+
+  const onApplyLayout = useCallback(() => {
+    setDoc((d) => {
+      const i = d.cards.findIndex((c) => c.id === card.id);
+      if (i < 0) return d;
+      const layout = recommendLayout(d.cards[i], i, d.cards.length).layout;
+      return {
+        ...d,
+        cards: d.cards.map((c) => (c.id === card.id ? { ...c, style: { ...c.style, layout } } : c)),
+      };
+    });
+    notify('이 장에 추천 배치를 적용했어요');
+  }, [card.id, notify]);
+
+  const onApplyAllLayouts = useCallback(() => {
+    setDoc((d) => ({ ...d, cards: applyRecommendedLayouts(d.cards) }));
+    notify('전체 장에 글에 맞는 배치를 골라 넣었어요');
+  }, [notify]);
 
   const onCardOp = useCallback(
     (op: 'add' | 'duplicate' | 'delete' | 'up' | 'down') => {
@@ -212,7 +242,8 @@ export default function App() {
             </div>
             <div className="stage-meta">
               <span data-testid="stage-meta">
-                {index + 1} / {doc.cards.length}장 · {ROLE_LABEL[card.role]} · 1080×{RATIO_H[doc.ratio]}
+                {index + 1} / {doc.cards.length}장 · {ROLE_LABEL[card.role]} ·{' '}
+                {LAYOUT_PRESET_LABEL[card.style.layout ?? 'classic']} · 1080×{RATIO_H[doc.ratio]}
               </span>
             </div>
           </div>
@@ -262,6 +293,9 @@ export default function App() {
                 updateCard={updateCard}
                 updateStyle={updateStyle}
                 updateDoc={updateDoc}
+                onPickLayout={onPickLayout}
+                onApplyLayout={onApplyLayout}
+                onApplyAllLayouts={onApplyAllLayouts}
                 notify={notify}
               />
             )}

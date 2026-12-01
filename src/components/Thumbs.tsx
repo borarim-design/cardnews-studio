@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Doc } from '../types';
+import { LAYOUT_PRESET_LABEL } from '../layout';
 import { layoutFor, prepareAssets } from '../export';
 import { drawLayout } from '../render';
 
@@ -59,7 +60,7 @@ export function Thumbs({
           type="button"
           className={`thumb ${i === currentIndex ? 'active' : ''}`}
           data-testid={`thumb-${i}`}
-          title={`${i + 1}번 장 (${card.role === 'cover' ? '표지' : card.role === 'ending' ? '엔딩' : '본문'})`}
+          title={`${i + 1}번 장 (${card.role === 'cover' ? '표지' : card.role === 'ending' ? '엔딩' : '본문'} · ${LAYOUT_PRESET_LABEL[card.style.layout ?? 'classic']})`}
           onClick={() => onSelect(i)}
           draggable
           onDragStart={() => {

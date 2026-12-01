@@ -1,6 +1,7 @@
 node_modules
 dist
 tests/artifacts
+tests/gallery
 .DS_Store
 *.local
 .vite

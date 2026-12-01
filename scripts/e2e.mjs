@@ -228,7 +228,7 @@ async function main() {
 
   /* ZIP 내보내기 */
   await page.click('[data-testid="open-export"]');
-  const [zip] = await Promise.all([page.waitForEvent('download'), page.click('text=전체')]);
+  const [zip] = await Promise.all([page.waitForEvent('download'), page.click('[role="dialog"] >> text=장 ZIP')]);
   const zipPath = path.join(out, 'export-all.zip');
   await zip.saveAs(zipPath);
   const zipSize = fs.statSync(zipPath).size;
@@ -240,6 +240,165 @@ async function main() {
   );
   fs.writeFileSync(path.join(out, 'preview-canvas.png'), Buffer.from(dataUrl.split(',')[1], 'base64'));
 
+  /* ------------------------------------------------ 레이아웃 6종 + 자동 추천 */
+  const LAYOUTS = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover'];
+  const recOf = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('[data-layout][data-recommend="true"]');
+      return el ? el.getAttribute('data-layout') : null;
+    });
+  const activeOf = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('[data-layout][data-active="true"]');
+      return el ? el.getAttribute('data-layout') : null;
+    });
+
+  await page.click('[data-testid="tab-text"]');
+  const layoutPicks = [];
+  for (const id of LAYOUTS) {
+    await page.click(`[data-testid="layout-${id}"]`);
+    await page.waitForTimeout(200);
+    const active = await activeOf();
+    layoutPicks.push(`${id}:${active === id ? 'ok' : `bad(${active})`}`);
+  }
+  check('레이아웃 6종 버튼이 모두 적용됨', layoutPicks.every((s) => s.endsWith(':ok')), layoutPicks.join(' '));
+
+  const recVisible = await page.isVisible('[data-testid="layout-reason"]');
+  const recText = (await page.textContent('[data-testid="layout-reason"]')) || '';
+  check('추천 레이아웃 이유가 한 줄로 표시됨', recVisible && recText.includes('추천') && recText.length > 12, recText.trim().slice(0, 60));
+
+  const n = await readCount();
+  const recs = [];
+  let applyOk = true;
+  for (let i = 0; i < n; i += 1) {
+    await page.click(`[data-testid="thumb-${i}"]`);
+    await page.waitForTimeout(150);
+    const rec = await recOf();
+    recs.push(rec);
+    await page.click('[data-testid="layout-apply-current"]');
+    await page.waitForTimeout(150);
+    const active = await activeOf();
+    if (!rec || active !== rec) applyOk = false;
+  }
+  check('장마다 추천 배치가 있고 ‘적용’이 그 배치를 고름', applyOk, recs.join(','));
+  check('표지 추천은 표지형(빅타이틀/매거진)', recs[0] === 'big-cover' || recs[0] === 'magazine', String(recs[0]));
+  check('마지막 장 추천은 인용구형', recs[recs.length - 1] === 'quote', String(recs[recs.length - 1]));
+
+  await page.click('[data-testid="layout-apply-all"]');
+  await page.waitForTimeout(700);
+  const storedLayouts = await page.evaluate(() => {
+    const raw = localStorage.getItem('cardnews-studio:v1');
+    if (!raw) return null;
+    return JSON.parse(raw).cards.map((c) => c.style.layout);
+  });
+  check(
+    '전체 장 추천 배치 일괄 적용',
+    Array.isArray(storedLayouts) && storedLayouts.length === n && storedLayouts.every((l, i) => l === recs[i]),
+    JSON.stringify(storedLayouts),
+  );
+
+  /* 표지에 사진을 넣으면 추천이 매거진으로 바뀐다 */
+  await page.click('[data-testid="thumb-0"]');
+  await page.waitForTimeout(150);
+  await page.click('[data-testid="tab-design"]');
+  const [coverChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('.seg button', { hasText: '사진' }).first().click(),
+  ]);
+  await coverChooser.setFiles(photoFile);
+  await page.waitForTimeout(700);
+  await page.click('[data-testid="tab-text"]');
+  await page.waitForTimeout(200);
+  const photoRec = await recOf();
+  check('표지에 사진을 넣으면 매거진형을 추천', photoRec === 'magazine', String(photoRec));
+
+  /* 검증용 고정 문서: 6종 레이아웃을 같은 글·같은 배경으로 렌더 */
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('cardnews-studio:v1');
+    const doc = JSON.parse(raw);
+    const style = { ...doc.cards[0].style };
+    style.bgType = 'solid';
+    style.bgSolid = '#FFFFFF';
+    style.gradFrom = '#FFFFFF';
+    style.gradTo = '#FFFFFF';
+    style.photo = null;
+    style.textColor = '#141414';
+    style.subColor = '#4A4A4A';
+    style.accent = '#141414';
+    style.accentText = '#DBFE59';
+    style.titleFont = 'Pretendard';
+    style.bodyFont = 'Pretendard';
+    style.align = 'center';
+    style.outline = false;
+    style.shadow = false;
+    const fixed = {
+      themeId: 'taptap',
+      ratio: '4:5',
+      cards: [
+        {
+          id: 'c_layouttest',
+          role: 'body',
+          title: '레이아웃 확인용 제목',
+          body: '첫 줄 본문입니다.\n\n- 항목 하나\n- 항목 둘',
+          style: { ...style, layout: 'classic' },
+        },
+      ],
+      watermark: { on: true, text: '@your_id', position: 'bottom-left', size: 26, opacity: 0.75, color: null },
+      pageNumber: { on: true, position: 'bottom-right', style: 'plain', size: 26 },
+      showGuides: false,
+      useBrackets: true,
+      autoLayout: false,
+    };
+    localStorage.setItem('cardnews-studio:v1', JSON.stringify(fixed));
+  });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="preview-canvas"][data-ready="true"]', { timeout: 20000 });
+  await page.click('[data-testid="tab-text"]');
+  for (const id of LAYOUTS) {
+    await page.click(`[data-testid="layout-${id}"]`);
+    await page.waitForTimeout(220);
+    const shot = await page.evaluate(() => {
+      const c = document.querySelector('[data-testid="preview-canvas"]');
+      return { w: c.width, h: c.height, data: c.toDataURL('image/png') };
+    });
+    fs.writeFileSync(path.join(out, `layout-${id}.png`), Buffer.from(shot.data.split(',')[1], 'base64'));
+    if (shot.w !== 1080 || shot.h !== 1350) {
+      check(`레이아웃 ${id} 캔버스 1080×1350`, false, `${shot.w}×${shot.h}`);
+    }
+  }
+  check('레이아웃 6종 렌더 캔버스 1080×1350', true, 'layout-*.png');
+  await page.screenshot({ path: path.join(out, 'mobile-09-layouts.png') });
+
+  /* 비율 3종 × 레이아웃 6종 모두 렌더되는지 */
+  let ratioOk = true;
+  const ratioNotes = [];
+  for (const [label, h] of [
+    ['1:1', 1080],
+    ['9:16', 1920],
+    ['4:5', 1350],
+  ]) {
+    await page.click('[data-testid="tab-frame"]');
+    await page.click(`text=${label}`);
+    await page.waitForTimeout(200);
+    await page.click('[data-testid="tab-text"]');
+    for (const id of LAYOUTS) {
+      await page.click(`[data-testid="layout-${id}"]`);
+      await page.waitForTimeout(150);
+      const r = await page.evaluate(() => {
+        const c = document.querySelector('[data-testid="preview-canvas"]');
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let ink = 0;
+        for (let i = 0; i < d.length; i += 1600) if (d[i] < 128) ink += 1;
+        return { w: c.width, h: c.height, ink };
+      });
+      if (r.w !== 1080 || r.h !== h || r.ink < 20) {
+        ratioOk = false;
+        ratioNotes.push(`${label}/${id}:${r.w}x${r.h},ink${r.ink}`);
+      }
+    }
+  }
+  check('비율 3종 × 레이아웃 6종 모두 렌더', ratioOk, ratioNotes.join(' '));
+
   /* 형광펜 · 빈 줄 픽셀 검증용 내보내기 */
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'load' });
@@ -250,6 +409,7 @@ async function main() {
   await page.click('[data-testid="tab-text"]');
   await page.fill('[data-testid="title-input"]', '형광펜 테스트');
   await page.fill('[data-testid="body-input"]', '[첫번째 강조]\n\n[두번째 강조]');
+  await page.click('[data-testid="layout-classic"]');
   await page.waitForTimeout(500);
   const hlDataUrl = await page.evaluate(() => document.querySelector('[data-testid="preview-canvas"]').toDataURL('image/png'));
   fs.writeFileSync(path.join(out, 'preview-highlight.png'), Buffer.from(hlDataUrl.split(',')[1], 'base64'));

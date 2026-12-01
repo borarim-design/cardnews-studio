@@ -79,7 +79,8 @@ export function AutoPanel({
           ✨ 카드뉴스 한 벌 만들기
         </button>
         <div className="hint" style={{ marginTop: 8 }}>
-          자동으로 3~10장으로 나누고, 표지·본문·엔딩 역할까지 정합니다.
+          자동으로 3~10장으로 나누고, 표지·본문·엔딩 역할까지 정합니다.{' '}
+          {doc.autoLayout ? '장마다 어울리는 글 배치도 함께 골라요.' : '배치 추천은 글·강조 탭에서 켤 수 있어요.'}
         </div>
       </Section>
 

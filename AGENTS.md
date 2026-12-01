@@ -17,6 +17,7 @@
 3. **The fastest full pipeline:** build/serve the app over HTTP → inject a `Doc` JSON into `localStorage['cardnews-studio:v1']` → reload → read `canvas[data-testid="preview-canvas"]` or click `[data-testid="export-zip"]`.
 4. **Canonical units:** output width is always `1080` px; height is `1350` (4:5), `1080` (1:1) or `1920` (9:16). Preview and export use the *same* layout/draw functions, so they are pixel-identical.
 5. **Copy `baseStyle` (§3.6) when building a `Doc` by hand.** `themeId` alone does **not** style cards (it only selects the `deco` ornament) — every `Card.style` must be a complete `CardStyle`.
+6. **Layout presets are opt-in per card.** `style.layout` (default `'classic'`) picks one of `classic | magazine | badge-list | quote | split | big-cover` (§6.2); `recommendLayout(card, index, total)` (§5.5) chooses one from the text, and `generateCards(..., { autoLayout: true })` fills it for every card.
 
 ---
 
@@ -48,20 +49,22 @@ src/
   themes.ts       THEMES (6 presets) + base style + getTheme() + styleFromTheme()
   fonts.ts        FONTS (13 families), weights, nearestWeight(), cssFont(), ensureFont(s)
   format.ts       parseRuns() [bracket highlight], charCount(), splitSentences(), chunkText()
-  autogen.ts      generateCards(rawText, style) → Card[] (3–10 cards) + SAMPLE_TEXT
-  layout.ts       CANVAS_W, RATIO_H, layoutCard(), measureText(), safeGuide(), content boxes
+  autogen.ts      generateCards(rawText, style, {autoLayout}) → Card[] (3–10 cards) + recommendLayout() + SAMPLE_TEXT
+  colors.ts       parseColor/mix/withAlpha/luminance/isLight — used by layout presets and render
+  layout.ts       CANVAS_W, RATIO_H, layoutCard(), layoutPreset() 6종, measureText(), safeGuide(), content boxes
   render.ts       drawLayout(ctx, layout, scale), renderToCanvas()
   export.ts       prepareAssets(), layoutFor(), renderCardCanvas(), PNG blob, ZIP builder, downloads
   doc.ts          STORAGE_KEY, defaultDoc(), emptyCard(), applyTheme(), loadDoc(), saveDoc(), moveCard()
   images.ts       photo cache, readImageFile() (≤1600px re-encode), preloadAll()
-  components/     Preview.tsx, Thumbs.tsx, ExportSheet.tsx, ui.tsx, panels/{AutoPanel,ThemePanel,TextPanel,FramePanel}.tsx
+  components/     Preview.tsx, Thumbs.tsx, ExportSheet.tsx, ui.tsx, LayoutPicker.tsx, panels/{AutoPanel,ThemePanel,TextPanel,FramePanel}.tsx
   fonts.css       18 @font-face rules for the 13 families
   assets/fonts/   subsetted woff2 + LICENSE.md
 scripts/
   check-static.mjs  static build sanity (relative paths, asset existence, woff2 count, bundle size)
   e2e.mjs           Playwright E2E (mobile 390×844 + desktop 1440×900), writes tests/artifacts/
-  verify-png.py     Pillow pixel checks on the E2E artifacts
+  verify-png.py     Pillow pixel checks on the E2E artifacts (incl. the six layout PNGs)
   snap.mjs          screenshot helper
+  layout-gallery.mjs  theme×layout contact sheet renderer → tests/gallery/ (dev only)
 ```
 
 ---
@@ -81,6 +84,7 @@ interface Doc {
   pageNumber: PageNumber; // '1/N' badge, every card
   showGuides: boolean;    // UI-only safe-area overlay; never drawn into PNG
   useBrackets: boolean;   // master switch for [highlight] parsing
+  autoLayout: boolean;    // when true, generateCards() picks a recommended layout per card (missing in old docs → true)
 }
 ```
 
@@ -136,6 +140,7 @@ interface CardStyle {
   gradAngle: number;          // 0..360 deg, CSS linear-gradient convention (0 = bottom→top, 180 = top→bottom)
   paddingX: number;           // horizontal padding; used by the content box (§6.1)
   photo: PhotoAdjust | null;  // only used when bgType === 'photo'
+  layout?: CardLayoutPreset;  // text placement preset (§6.2); missing → 'classic'
 }
 ```
 
@@ -176,6 +181,9 @@ type Role = 'cover' | 'body' | 'ending';
 type Align = 'left' | 'center' | 'right';
 type Ratio = '4:5' | '1:1' | '9:16';
 type BgType = 'solid' | 'gradient' | 'photo';
+type CardLayoutPreset = 'classic' | 'magazine' | 'badge-list' | 'quote' | 'split' | 'big-cover';
+const CARD_LAYOUTS: CardLayoutPreset[] = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover'];
+const DEFAULT_LAYOUT: CardLayoutPreset = 'classic';
 type GridPos = 'top-left' | 'top-center' | 'top-right'
              | 'mid-left' | 'mid-center' | 'mid-right'
              | 'bottom-left' | 'bottom-center' | 'bottom-right';
@@ -217,9 +225,12 @@ Notes: `'frame'` exists in the `Deco` union but **no theme uses it** and `decoSh
   "gradTo": "#FAFAFA",
   "gradAngle": 90,
   "paddingX": 96,
-  "photo": null
+  "photo": null,
+  "layout": "classic"
 }
 ```
+
+`layout` is optional in the type (old saved docs and hand-written docs may omit it); everything reads it as `style.layout ?? 'classic'`, and `loadDoc()` fills `'classic'` in.
 
 To get a theme's full style in code (recommended over hand-editing): `styleFromTheme(themeId)` from `src/themes.ts`. In another language/runtime, take `THEMES[].style` from the table in §4.1 and merge onto `baseStyle`.
 
@@ -250,7 +261,7 @@ Field values are real output of `defaultDoc()`/`styleFromTheme('taptap')`; ids a
         "shadow": false, "shadowColor": "#00000055", "shadowBlur": 18,
         "bgType": "gradient", "bgSolid": "#FFFFFF",
         "gradFrom": "#DBFE59", "gradTo": "#FAFAFA", "gradAngle": 180,
-        "paddingX": 92, "photo": null
+        "paddingX": 92, "photo": null, "layout": "classic"
       }
     },
     {
@@ -271,18 +282,19 @@ Field values are real output of `defaultDoc()`/`styleFromTheme('taptap')`; ids a
         "shadow": false, "shadowColor": "#00000055", "shadowBlur": 18,
         "bgType": "gradient", "bgSolid": "#FFFFFF",
         "gradFrom": "#DBFE59", "gradTo": "#FAFAFA", "gradAngle": 180,
-        "paddingX": 92, "photo": null
+        "paddingX": 92, "photo": null, "layout": "classic"
       }
     }
   ],
   "watermark": { "on": true, "text": "@your_id", "position": "bottom-left", "size": 26, "opacity": 0.75, "color": null },
   "pageNumber": { "on": true, "position": "bottom-right", "style": "plain", "size": 26 },
   "showGuides": false,
-  "useBrackets": true
+  "useBrackets": true,
+  "autoLayout": true
 }
 ```
 
-`defaultDoc()` uses exactly these watermark/pageNumber defaults, `ratio: '4:5'`, `themeId: 'taptap'`, and cards generated from `SAMPLE_TEXT` (8 cards in current code).
+`defaultDoc()` uses exactly these watermark/pageNumber defaults, `ratio: '4:5'`, `themeId: 'taptap'`, and cards generated from `SAMPLE_TEXT` (8 cards in current code) with `{ autoLayout: true }`, so each card's `layout` is whatever `recommendLayout()` returned for it.
 
 ---
 
@@ -408,9 +420,34 @@ Pipeline:
 6. **Pad up to 3** (`padToThree`): 2 cards → split the cover's lead sentence into a body card, or split the second card's sentences into a body + ending; 1 card → split its sentences into cover/body/ending. If there are not enough sentences, the card count may stay at 1 or 2 (so treat "3–10" as the normal range, not a guarantee).
 7. **Assign roles by position**: index 0 → `cover`, last → `ending`, the rest → `body`. This overwrites any earlier role.
 
-Sentence splitting (`splitSentences`): ends on `. ! ? 。 ！ ？ …` or `다. 요. 죠. 니다. 습니다.`, minimum 8 chars per sentence; a trailing fragment shorter than 12 chars is appended to the previous sentence. Total length is not capped — the layout auto-shrinks text instead (§6.2).
+Sentence splitting (`splitSentences`): ends on `. ! ? 。 ！ ？ …` or `다. 요. 죠. 니다. 습니다.`, minimum 8 chars per sentence; a trailing fragment shorter than 12 chars is appended to the previous sentence. Total length is not capped — the layout auto-shrinks text instead (§6.3).
 
 `SAMPLE_TEXT` is the built-in demo article used by `defaultDoc()` and the “예시 글” button.
+
+### 5.5 `recommendLayout(card, index, total)` — text-aware layout picker
+
+```ts
+recommendLayout(card: Card, index: number, total: number): { layout: CardLayoutPreset; reason: string }
+recommendLayouts(cards: Card[]): LayoutRecommendation[]
+applyRecommendedLayouts(cards: Card[]): Card[]   // returns new cards with style.layout filled in
+```
+
+DOM-free (pure string work on `title`/`body`), so it runs in Node. Signals and priority:
+
+| # | Condition | Layout | Sample reason |
+| --- | --- | --- | --- |
+| 1 | `role === 'cover'` or `index === 0`, `bgType === 'photo'` with `photo.src` | `magazine` | 표지에 사진을 크게 살리고 아래에 제목을 앉히는 배치예요 |
+| 2 | `role === 'cover'` or `index === 0`, no photo | `big-cover` | 첫 장은 큰 제목으로 눈을 잡는 게 저장·클릭에 유리해요 |
+| 3 | `role === 'ending'` or last index, body has ≥ 4 non-empty lines | `badge-list` | 마지막 장에 챙길 항목이 여러 줄이라 리스트형이 읽기 좋아요 |
+| 4 | `role === 'ending'` or last index | `quote` | 마지막 한 문장은 인용구처럼 강조하면 여운이 남아요 |
+| 5 | photo background on a body card | `magazine` | 사진 배경을 살리고 글은 아래쪽에 두는 배치예요 |
+| 6 | ≥ 2 bullet lines, ≥ 2 numbered lines, or ≥ 3 body lines all ≤ 30 chars | `badge-list` | 목록이 N줄이라 번호 배지로 정리하면 한눈에 들어와요 |
+| 7 | body/title matches `vs` / `비교` / `차이` / `장단점` / `대신` / `:` / `\|` / `｜`, or `정리` / `요약` / `마무리` / `결론` / `저장해` | `split` | 비교·정리 항목이 있어 위아래로 나눠 보여주면 대비가 살아요 |
+| 8 | otherwise | `classic` | 짧은 문단 한 덩어리라 기본 중앙형이 가장 안정적이에요 |
+
+List detection regex: `^\s*(?:[-*•·▶→✓☑✔●○■]|\d{1,2}[.)]|[①-⑩]|[OX]\s)\s*` (numbering: `^\s*(?:\d{1,2}[.)]|[①-⑩])\s*`). The recommendation only reads `title`, `body`, `role`, `index`, `total` and the photo flag — it never mutates the card.
+
+`generateCards(text, style, { autoLayout: true })` applies `applyRecommendedLayouts()` to its output (the app passes `doc.autoLayout`, default `true`). `defaultDoc()` uses it, so a fresh install shows six different layouts out of the box.
 
 ---
 
@@ -428,6 +465,8 @@ layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, pageTotal: numbe
 ```
 
 `CardLayout` fields: `{ w, h, deco, accent, accentText, bg, photo, rects[], ellipses[], blocks[], chips[] }`.
+
+`style.layout ?? 'classic'` selects one of the six presets; `classic` is the code path described in 1–5 below, the other five replace steps 2–5 with their own box + block stack and may append `rects`, `chips` (§6.2).
 
 1. `H = RATIO_H[doc.ratio]`; **content box** depends on `deco` and `style.paddingX`, with `bottomPad = round(H × 0.14)`:
 
@@ -450,7 +489,24 @@ layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, pageTotal: numbe
 
 `safeGuide(ratio)` returns the Instagram safe-area rectangles used only by the UI overlay.
 
-### 6.2 `drawLayout` (`src/render.ts`)
+### 6.2 Layout presets (`CardLayoutPreset`, `layoutCard` dispatch)
+
+`layoutCard()` ends in `layoutPreset(preset, ctx, pageIndex)`; every preset returns text blocks plus extra rects/chips and is drawn by the same `drawLayout()`, so **preview = export holds for all six**. All presets work in all three ratios and reuse the `deco` content box (§6.1), so the `0.14 × H` bottom pad and Instagram safe areas are unchanged. `style.align` is honoured by `classic`/`magazine`/`quote`/`big-cover`; `badge-list` and `split` are left-aligned by design.
+
+| `layout` | geometry (content box `frame`, height `H`) | look |
+| --- | --- | --- |
+| `classic` | `frame` | unchanged: title + body, vertical bias 0.44–0.5, auto shrink/grow (§6.1) |
+| `magazine` | text box `y = max(frame.y, 0.55·H)`, bottom `H − 0.14·H`, width `frame.w` | text bottom-anchored in the lower third; with a photo a full-bleed scrim `0.5·H → H` (transparent → `rgba(0,0,0,.75)` for light text, `rgba(255,255,255,.75)` for dark text) is painted automatically; without a photo a 96×8 accent rule sits above the text |
+| `badge-list` | pill badge at `frame.y`, text starts `badgeH + 40` below | pill = `style.accent` fill, `style.accentText` text, label `COVER` / `ENDING` / zero-padded index (`01`, `02`…), 6×N accent line left of the body; grows type ×1.06 up to 90% fill |
+| `quote` | text width `0.96·frame.w` (centred) or `0.94` with 40px indent (left/right) | `“` mark above the text in `style.titleFont`, `rgba(accent, .85–.9)`; with left/right align an 8px accent vertical line runs beside the text; on photos a rounded scrim panel is drawn first |
+| `split` | top block `0.42·frame.h` (full height when the card has no body), 22px gap, bottom panel fills the rest | top block = `style.accent` with `style.accentText` title; bottom panel = background mixed 7% toward black (light bg) / 10% toward white (dark bg), or a translucent veil on photos; no title → panel only, no body → accent block only |
+| `big-cover` | `frame`, title capped at `0.68·frame.h` | title ×1.34 of `style.titleSize`; a body of ≤ 60 chars with no newline becomes a small letter-spaced kicker above the title, longer bodies go below at `0.86 × bodySize`; a 132×12 accent bar under the title; photos get a symmetric scrim band (0.2–0.82·H) |
+
+Sizing rules per preset: each text block is first fitted with `fitTitleSize` (shrink ×0.94 until it fits the block's height budget), then the whole stack shrinks (×0.93, floor 0.52) while it exceeds its box. `badge-list` additionally grows short content so the card does not look empty. Text always starts at `box.x` (the presets set each block's `x` explicitly — `makeBlock` returns `x: 0`).
+
+Scrims are ordinary `rects` with a new `grad` field (`RectShape.grad = { from, to, angle }`, CSS angle convention); `drawLayout` creates a `createLinearGradient` inside the rect's bbox. Presets add their rects **after** the theme's `decoShapes`, so decorations stay underneath.
+
+### 6.3 `drawLayout` (`src/render.ts`)
 
 ```ts
 drawLayout(ctx: CanvasRenderingContext2D, lay: CardLayout, scale = 1): void
@@ -465,7 +521,7 @@ Draw order (after `ctx.setTransform(scale,0,0,scale,0,0)` and `clearRect`):
 4. **Text blocks** — per line, per run: highlight rect first, then `strokeText` (if outline) and `fillText`, honoring `letterSpacing` char-by-char and `shadowColor/shadowBlur/shadowOffsetY = size × 0.05`.
 5. **Chips** — optional alpha (clamped 0.05–1), optional rounded background (pill), then text.
 
-### 6.3 Fonts must be loaded before drawing
+### 6.4 Fonts must be loaded before drawing
 
 ```ts
 ensureFont(family: string, weight: number): Promise<void>
@@ -475,7 +531,7 @@ ensureFontsFor → document.fonts.load(`${nearestWeight} 48px "${family}"`, '가
 
 Canvas falls back silently if a face is not loaded, producing wrong metrics. `prepareAssets(doc)` (`src/export.ts`) loads every card's title/body font pair, plus `Pretendard 500` and `700` (watermark/page chip), then preloads every photo `src`. **Always `await prepareAssets(doc)` before reading or exporting a canvas.** The UI preview does this and sets `data-ready="true"` on the canvas when done.
 
-### 6.4 Export (`src/export.ts`)
+### 6.5 Export (`src/export.ts`)
 
 | Function | Result |
 | --- | --- |
@@ -492,13 +548,13 @@ Canvas falls back silently if a face is not loaded, producing wrong metrics. `pr
 
 The ZIP file name is composed in `App.tsx`: `cardnews_{ratio}_{n}장.zip`. Entries inside the ZIP always use `exportFileName()`.
 
-### 6.5 Persistence (`src/doc.ts`)
+### 6.6 Persistence (`src/doc.ts`)
 
 - Key: **`cardnews-studio:v1`** in `localStorage`, value `JSON.stringify(Doc)`.
-- `loadDoc()` returns `null` unless parsed JSON has a non-empty `cards` array; it performs **no schema migration or field validation** beyond that.
+- `loadDoc()` returns `null` unless parsed JSON has a non-empty `cards` array; otherwise it runs `normalizeDoc()`, which fills `style.layout: 'classic'` where missing and `autoLayout: true` when absent (no other migration).
 - `saveDoc()` swallows quota errors (large photo data URLs can exceed ~5 MB), so an injected doc with big images may not persist — render it in the same page load.
 - `App.tsx` autosaves with a 400 ms debounce on every `doc` change; the keyboard shortcut `⌘/Ctrl + S` exports the current card.
-- Other doc helpers: `defaultDoc()`, `emptyCard(themeId, role)`, `applyTheme(doc, themeId)` (replaces every card's style with the theme style but keeps each card's `photo` and sets `bgType: 'photo'` when a photo exists), `moveCard(doc, index, delta)`, `uid()`.
+- Other doc helpers: `defaultDoc()` (sample cards with recommended layouts), `emptyCard(themeId, role)`, `applyTheme(doc, themeId)` (replaces every card's style with the theme style but keeps each card's `photo`, `layout`, and sets `bgType: 'photo'` when a photo exists), `normalizeDoc(doc)`, `moveCard(doc, index, delta)`, `uid()`.
 
 ---
 
@@ -519,6 +575,9 @@ Because the whole document is a JSON blob in `localStorage`, an agent can drive 
 | `[data-testid="generate"]` | button | runs `generateCards`; disabled when the textarea is empty |
 | `[data-testid="confirm-generate"]` | button | appears only when existing cards have content (replace confirmation) |
 | `[data-testid="theme-grid"]`, `[data-testid="theme-{themeId}"]` | buttons | one per `themeId`; applies `applyTheme` to all cards |
+| `[data-testid="layout-{preset}"]` | buttons (text tab) | one per `CardLayoutPreset`; `data-active="true"` = current card's layout, `data-recommend="true"` = recommendation for the current card |
+| `[data-testid="layout-apply-current"]`, `layout-apply-all` | buttons | apply the recommendation to the current card / to every card |
+| `[data-testid="layout-reason"]`, `layout-current` | text | one-line recommendation reason / current preset label |
 | `[data-testid="title-input"]`, `body-input` | textareas | current card's title/body (newlines and `[ ]` are literal input) |
 | `[data-testid="title-font"]`, `body-font` | `<select>` | option value = font **family** |
 | `[data-testid="photo-input"]` | hidden `<input type="file">` | usable with Playwright `setInputFiles` |
@@ -648,11 +707,12 @@ npm run preview      # serve dist/ at http://localhost:4180
 npm run check:static # node scripts/check-static.mjs — reads dist/, so build first
 npm run e2e          # node scripts/e2e.mjs — serves dist/ on 127.0.0.1:4180 and drives Chromium
 python3 scripts/verify-png.py  # Pillow checks on tests/artifacts/ produced by e2e
+CHROME_PATH=<chromium> node scripts/layout-gallery.mjs  # 눈으로 보는 용도: 테마 6종 × 레이아웃 6종 → tests/gallery/
 ```
 
 - `check:static` asserts: no absolute asset refs in `dist/index.html`, referenced files exist, `type="module"` present, CSS `url()` refs are relative and exist, ≥ 8 `woff2` files (currently 13 families → 18 faces, subset per family), and reports bundle size.
-- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors.
-- `verify-png.py` re-checks the artifacts: 1080×1350 resolution, preview canvas == exported PNG pixel-for-pixel, ZIP contains all cards, and blank lines are not highlighted.
+- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors, the six layout buttons, per-card recommendation + apply, apply-to-all (verified through `localStorage`), and writes `layout-{preset}.png` from a fixed test doc.
+- `verify-png.py` re-checks the artifacts: 1080×1350 resolution, preview canvas == exported PNG pixel-for-pixel, ZIP contains all cards, blank lines are not highlighted, and the six layout renders are pairwise different with preset-specific pixel evidence (split accent block, empty magazine top, badge pill, bigger big-cover title, narrower centred quote text).
 
 Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Documentation-only changes on `main` do not need a redeploy.**
 
@@ -660,12 +720,15 @@ Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Do
 
 ## 9. Invariants and gotchas
 
-- **Preview = export.** One `CardLayout` producer and one drawer; do not fork them. Any new visual feature must go through `layoutCard` + `drawLayout`, otherwise the pixel-equality test breaks.
+- **Preview = export.** One `CardLayout` producer and one drawer; do not fork them. Any new visual feature must go through `layoutCard` + `drawLayout`, otherwise the pixel-equality test breaks. The six layout presets all obey this: they only produce `blocks`/`rects`/`chips`.
+- **Preset text blocks must set `x`.** `makeBlock()` returns `x: 0`; `classic` sets it in `placeBlocks()`, the other presets must assign `b.x = box.x` (or the panel/centre offset) themselves, or the text drifts to the left edge.
+- **New presets need a `CardLayoutPreset` entry in three places**: `types.ts` (`CARD_LAYOUTS`), `layout.ts` (`LAYOUT_PRESET_LABEL` + `layoutPreset()`), and a thumbnail rule in `styles.css` (`.lp-<preset>`) for the picker.
 - **`themeId` is not styling.** `layoutCard` uses `card.style` for everything and takes only `deco` from `getTheme(doc.themeId)`. Half-filled `CardStyle` objects render as garbage (NaN geometry). Always start from `styleFromTheme()` / `baseStyle`.
 - **Font fields are families** (`'Gmarket Sans'`), never keys (`'gmarket'`). Wrong strings silently fall back to a default browser font.
 - **Assets before pixels.** Missing `prepareAssets` ⇒ fonts measured before load ⇒ overlapping/clipped Korean text; missing photo preload ⇒ grey placeholder in the PNG.
 - **Blank lines are gaps, not highlightable lines.** For a “highlighted line break” effect, split the text into more cards instead.
 - **`showGuides` never reaches the canvas** — it is a DOM overlay (`safeGuide()` rectangles) only.
+- **Scrims are per-preset, not per-theme.** `magazine`/`big-cover`/`quote` paint their own photo scrim based on `isLight(style.textColor)`; `dim` still applies underneath from the photo layer. A light text color on a photo therefore gets a dark scrim and vice versa.
 - **`useBrackets: false` disables highlights globally** — set it per `Doc`, not per card.
 - **Photo data URLs inflate the JSON** (re-encoded to ≤1600 px JPEG q0.9 only when the source is larger than 1600 px or 900 KB; otherwise the original data URL is stored). `saveDoc` silently drops the write when `localStorage` is full; and a doc that big should be rendered immediately rather than round-tripped through storage.
 - **Card ids must be unique** — React keys and `currentId` selection rely on it. The app's id format is `c_` + 7 base36 chars.
@@ -681,8 +744,8 @@ Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Do
 | --- | --- | --- | --- |
 | `tab-auto` | ✨ 자동생성 | `AutoPanel` | paste text → generate 3–10 cards; per-card role, add/duplicate/delete/reorder |
 | `tab-design` | 🎨 테마·배경 | `ThemePanel` | apply one of 6 themes to all cards; per-card background (theme / solid / gradient / photo with scale, offsets, dim, blur) |
-| `tab-text` | ✍️ 글·강조 | `TextPanel` | title/body text, `[ ]` wrapping button, `useBrackets` toggle, fonts + weights, sizes, line heights, letter spacing, alignment, 4 colors, outline, shadow |
+| `tab-text` | ✍️ 글·강조 | `TextPanel` + `LayoutPicker` | top section = 6 layout presets (`[data-testid="layout-{preset}"]`, `data-active`, `data-recommend`, `[data-testid="layout-reason"]`, `[data-testid="layout-apply-current"]`, `[data-testid="layout-apply-all"]`, auto-layout toggle); then title/body text, `[ ]` wrapping button, `useBrackets` toggle, fonts + weights, sizes, line heights, letter spacing, alignment, 4 colors, outline, shadow |
 | `tab-frame` | 📐 비율·안전영역 | `FramePanel` | ratio, safe-area guide toggle, watermark (on/text/position/size/opacity), page number (on/style/position/size), export buttons |
 
 Header: `카드뉴스 스튜디오`, card count pill (`N장 · ratio`), `PNG 저장` button (opens `ExportSheet`, no testids inside).
-Stage: current card canvas + `n/N장 · 역할 · 1080×H` meta, thumbnail bar (drag to reorder), toast messages.
+Stage: current card canvas + `n/N장 · 역할 · 배치 · 1080×H` meta, thumbnail bar (drag to reorder; `title` carries role + preset), toast messages.

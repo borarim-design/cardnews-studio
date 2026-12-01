@@ -1,4 +1,5 @@
 import type { CardStyle, Deco, Theme, ThemeStyle } from './types';
+import { DEFAULT_LAYOUT } from './types';
 
 const base: Omit<ThemeStyle, never> = {
   titleFont: 'Pretendard',
@@ -211,5 +212,5 @@ export function getTheme(id: string): Theme {
 /** 새 장에 넣을 스타일 = 테마 스타일 사본 (사진 배경은 유지 옵션) */
 export function styleFromTheme(themeId: string): CardStyle {
   const t = getTheme(themeId);
-  return { ...t.style, photo: null };
+  return { ...t.style, layout: DEFAULT_LAYOUT, photo: null };
 }

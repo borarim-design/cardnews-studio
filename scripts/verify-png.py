@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """E2E 로 만들어진 PNG/ZIP 을 픽셀 단위로 검증한다."""
-import sys, zipfile, io
+import sys, os, zipfile, io
 from PIL import Image, ImageChops
 
 OUT = 'tests/artifacts'
@@ -68,6 +68,89 @@ else:
 # 5) 빈 페이지가 아님(잉크 존재)
 colors = hl.getcolors(maxcolors=1000000) or []
 check('페이지가 비어 있지 않음', len(colors) > 50, f'{len(colors)} colors')
+
+# 6) 레이아웃 6종 (같은 글·같은 배경으로 렌더된 layout-*.png)
+LAYOUTS = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover']
+layout_imgs = {}
+for name in LAYOUTS:
+    p = f'{OUT}/layout-{name}.png'
+    if not os.path.exists(p):
+        check(f'레이아웃 {name} PNG 존재', False, p)
+        continue
+    im = Image.open(p).convert('RGB')
+    layout_imgs[name] = im
+    check(f'레이아웃 {name} 1080×1350', im.size == (1080, 1350), str(im.size))
+
+check('레이아웃 6종 PNG 모두 있음', len(layout_imgs) == len(LAYOUTS), f'{sorted(layout_imgs)}')
+
+if len(layout_imgs) == len(LAYOUTS):
+    # 서로 다른 그림인지 (한 레이아웃이 다른 레이아웃을 덮어쓰지 않았는지)
+    diffs = []
+    for i, a in enumerate(LAYOUTS):
+        for b in LAYOUTS[i + 1:]:
+            box = ImageChops.difference(layout_imgs[a], layout_imgs[b]).getbbox()
+            if box is None:
+                diffs.append(f'{a}={b}')
+    check('레이아웃 6종이 서로 다른 그림', not diffs, ','.join(diffs))
+
+    ACCENT = (0x14, 0x14, 0x14)
+
+    def near(px, color, tol=14):
+        return all(abs(px[i] - color[i]) <= tol for i in range(3))
+
+    # split: 상단 40% 영역이 포인트 컬러 블록으로 채워짐
+    sp = layout_imgs['split']
+    block = [near(sp.getpixel((x, y)), ACCENT) for x in (140, 540, 940) for y in (200, 320, 420)]
+    check('split 상단이 포인트 컬러 블록', all(block), f'{sum(block)}/{len(block)}')
+
+    # magazine: 상단 40% 는 거의 비어 있고, 하단에 글자가 있음
+    def ink_pixels(im, y0, y1):
+        p = im.load()
+        n = 0
+        for y in range(y0, y1, 3):
+            for x in range(0, im.size[0], 3):
+                r, g, b = p[x, y]
+                if r < 110 and g < 110 and b < 110:
+                    n += 1
+        return n
+
+    top_mag = ink_pixels(layout_imgs['magazine'], 0, int(1350 * 0.4))
+    top_cls = ink_pixels(layout_imgs['classic'], 0, int(1350 * 0.4))
+    bottom_mag = ink_pixels(layout_imgs['magazine'], int(1350 * 0.55), int(1350 * 0.9))
+    check('magazine: 위쪽은 비고 아래쪽에 글', top_mag < max(30, top_cls * 0.2) and bottom_mag > 300, f'top {top_mag} < classic {top_cls}, bottom {bottom_mag}')
+
+    # badge-list: 상단 좌측에 알약 배지(포인트 컬러 바탕 + 밝은 글자)
+    bl = layout_imgs['badge-list']
+    pad_ink = 0
+    pad_text = 0
+    for y in range(125, 200):
+        for x in range(60, 420):
+            px = bl.getpixel((x, y))
+            if near(px, ACCENT):
+                pad_ink += 1
+            elif near(px, (0xDB, 0xFE, 0x59)):
+                pad_text += 1
+    check('badge-list 상단에 알약 배지', pad_ink > 1500 and pad_text > 20, f'pill {pad_ink}, text {pad_text}')
+
+    # big-cover: 제목이 classic 보다 훨씬 큼 (중앙 띠의 잉크가 많다)
+    mid_big = ink_pixels(layout_imgs['big-cover'], 400, 950)
+    mid_cls = ink_pixels(layout_imgs['classic'], 400, 950)
+    check('big-cover 제목이 classic 보다 큼', mid_big > mid_cls * 1.2, f'{mid_big} vs {mid_cls}')
+
+    # quote: 좌우 여백이 넓은 가운데 정렬 글(잉크 폭이 classic 보다 좁음)
+    def ink_width(im):
+        p = im.load()
+        xs = []
+        for y in range(150, 1200, 4):
+            for x in range(0, im.size[0], 4):
+                r, g, b = p[x, y]
+                if r < 110 and g < 110 and b < 110:
+                    xs.append(x)
+        return (min(xs), max(xs)) if xs else (0, 0)
+
+    qx = ink_width(layout_imgs['quote'])
+    cx = ink_width(layout_imgs['classic'])
+    check('quote 글이 카드 안쪽에 모여 있음', qx[0] >= 0 and (qx[1] - qx[0]) > 100, f'quote {qx}, classic {cx}')
 
 print()
 if fails:

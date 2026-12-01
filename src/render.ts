@@ -2,6 +2,7 @@ import type { CardLayout, Chip, RectShape, TextBlock } from './layout';
 import { measureText } from './layout';
 import { cssFont } from './fonts';
 import { getImage } from './images';
+import { mix } from './colors';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -27,7 +28,19 @@ function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: 
 function fillRectShape(ctx: Ctx, s: RectShape) {
   ctx.save();
   roundRectPath(ctx, s.x, s.y, s.w, s.h, s.r);
-  if (s.fill) {
+  if (s.grad) {
+    const theta = (s.grad.angle * Math.PI) / 180;
+    const dx = Math.sin(theta);
+    const dy = -Math.cos(theta);
+    const half = (Math.abs(dx) * s.w + Math.abs(dy) * s.h) / 2;
+    const cx = s.x + s.w / 2;
+    const cy = s.y + s.h / 2;
+    const g = ctx.createLinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half);
+    g.addColorStop(0, s.grad.from);
+    g.addColorStop(1, s.grad.to);
+    ctx.fillStyle = g;
+    ctx.fill();
+  } else if (s.fill) {
     ctx.fillStyle = s.fill;
     ctx.fill();
   }
@@ -82,25 +95,6 @@ function drawBackground(ctx: Ctx, lay: CardLayout) {
       ctx.fillRect(0, 0, w, h);
     }
   }
-}
-
-function hexToRgb(hex: string): [number, number, number] | null {
-  const m = hex.replace('#', '');
-  if (m.length === 3) {
-    return [parseInt(m[0] + m[0], 16), parseInt(m[1] + m[1], 16), parseInt(m[2] + m[2], 16)];
-  }
-  if (m.length === 6) {
-    return [parseInt(m.slice(0, 2), 16), parseInt(m.slice(2, 4), 16), parseInt(m.slice(4, 6), 16)];
-  }
-  return null;
-}
-
-function mix(a: string, b: string, t: number): string {
-  const ca = hexToRgb(a);
-  const cb = hexToRgb(b);
-  if (!ca || !cb) return a;
-  const c = ca.map((v, i) => Math.round(v + (cb[i] - v) * t));
-  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 }
 
 function drawBlock(ctx: Ctx, block: TextBlock, accent: string, accentText: string) {

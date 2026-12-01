@@ -1,4 +1,5 @@
 import type { Card, Doc } from './types';
+import { DEFAULT_LAYOUT } from './types';
 import { getTheme, styleFromTheme } from './themes';
 import { generateCards, SAMPLE_TEXT } from './autogen';
 
@@ -10,7 +11,7 @@ export function uid(): string {
 
 export function defaultDoc(): Doc {
   const theme = getTheme('taptap');
-  const cards = generateCards(SAMPLE_TEXT, styleFromTheme(theme.id));
+  const cards = generateCards(SAMPLE_TEXT, styleFromTheme(theme.id), { autoLayout: true });
   return {
     themeId: theme.id,
     ratio: '4:5',
@@ -19,6 +20,7 @@ export function defaultDoc(): Doc {
     pageNumber: { on: true, position: 'bottom-right', style: 'plain', size: 26 },
     showGuides: false,
     useBrackets: true,
+    autoLayout: true,
   };
 }
 
@@ -26,14 +28,33 @@ export function emptyCard(themeId: string, role: Card['role']): Card {
   return { id: uid(), role, title: '', body: '', style: styleFromTheme(themeId) };
 }
 
-/** 테마를 모든 장에 한 번에 적용한다. (사진 배경은 유지) */
+/** 테마를 모든 장에 한 번에 적용한다. (사진 배경·글 배치 레이아웃은 유지) */
 export function applyTheme(doc: Doc, themeId: string): Doc {
   return {
     ...doc,
     themeId,
     cards: doc.cards.map((c) => ({
       ...c,
-      style: { ...styleFromTheme(themeId), photo: c.style.photo, bgType: c.style.photo ? 'photo' : styleFromTheme(themeId).bgType },
+      style: {
+        ...styleFromTheme(themeId),
+        layout: c.style.layout ?? DEFAULT_LAYOUT,
+        photo: c.style.photo,
+        bgType: c.style.photo ? 'photo' : styleFromTheme(themeId).bgType,
+      },
+    })),
+  };
+}
+
+/** 옛 저장본(레이아웃·자동 추천 필드 없음)을 지금 스키마로 맞춤 */
+export function normalizeDoc(doc: Doc): Doc {
+  const theme = getTheme(doc.themeId);
+  return {
+    ...doc,
+    themeId: theme.id,
+    autoLayout: doc.autoLayout !== false,
+    cards: doc.cards.map((c) => ({
+      ...c,
+      style: { ...c.style, layout: c.style.layout ?? DEFAULT_LAYOUT },
     })),
   };
 }
@@ -44,7 +65,7 @@ export function loadDoc(): Doc | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Doc;
     if (!parsed || !Array.isArray(parsed.cards) || !parsed.cards.length) return null;
-    return parsed;
+    return normalizeDoc(parsed);
   } catch {
     return null;
   }

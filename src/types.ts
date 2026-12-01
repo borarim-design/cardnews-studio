@@ -2,6 +2,14 @@ export type Role = 'cover' | 'body' | 'ending';
 export type Align = 'left' | 'center' | 'right';
 export type Ratio = '4:5' | '1:1' | '9:16';
 export type BgType = 'solid' | 'gradient' | 'photo';
+
+/**
+ * 한 장의 글 배치 방식(레이아웃 프리셋).
+ * (raster 결과물인 `CardLayout` 은 `src/layout.ts` 에 있고, 이쪽은 사용자가 고르는 값이다.)
+ */
+export type CardLayoutPreset = 'classic' | 'magazine' | 'badge-list' | 'quote' | 'split' | 'big-cover';
+export const CARD_LAYOUTS: CardLayoutPreset[] = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover'];
+export const DEFAULT_LAYOUT: CardLayoutPreset = 'classic';
 export type GridPos =
   | 'top-left'
   | 'top-center'
@@ -56,6 +64,8 @@ export interface CardStyle {
   gradAngle: number;
   paddingX: number;
   photo: PhotoAdjust | null;
+  /** 글 배치 프리셋. 없으면(옛 저장본·직접 주입한 문서) 'classic'. */
+  layout?: CardLayoutPreset;
 }
 
 export interface Card {
@@ -92,6 +102,8 @@ export interface Doc {
   showGuides: boolean;
   /** 본문의 [대괄호] 구간을 강조로 해석할지 */
   useBrackets: boolean;
+  /** 글을 자동으로 나눌 때 장마다 어울리는 레이아웃을 함께 골라줄지 */
+  autoLayout: boolean;
 }
 
 export interface ThemeStyle extends Omit<CardStyle, 'photo'> {

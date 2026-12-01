@@ -1,7 +1,8 @@
 import { useRef } from 'react';
-import type { Card, CardStyle, Doc } from '../../types';
+import type { Card, CardLayoutPreset, CardStyle, Doc } from '../../types';
 import { FONTS, availableWeights, nearestWeight } from '../../fonts';
 import { Section, Slider, ColorField, Segmented, Toggle } from '../ui';
+import { LayoutPicker } from '../LayoutPicker';
 
 const WEIGHT_LABEL: Record<number, string> = { 400: '보통', 500: '미디엄', 700: '볼드', 800: '엑스트라' };
 
@@ -11,6 +12,9 @@ export function TextPanel({
   updateCard,
   updateStyle,
   updateDoc,
+  onPickLayout,
+  onApplyLayout,
+  onApplyAllLayouts,
   notify,
 }: {
   doc: Doc;
@@ -18,6 +22,9 @@ export function TextPanel({
   updateCard: (patch: Partial<Card>) => void;
   updateStyle: (patch: Partial<CardStyle>) => void;
   updateDoc: (patch: Partial<Doc>) => void;
+  onPickLayout: (layout: CardLayoutPreset) => void;
+  onApplyLayout: () => void;
+  onApplyAllLayouts: () => void;
   notify: (msg: string) => void;
 }) {
   const card = doc.cards[index];
@@ -51,6 +58,15 @@ export function TextPanel({
 
   return (
     <>
+      <LayoutPicker
+        doc={doc}
+        index={index}
+        onPick={onPickLayout}
+        onApplyCurrent={onApplyLayout}
+        onApplyAll={onApplyAllLayouts}
+        onAutoLayout={(on) => updateDoc({ autoLayout: on })}
+      />
+
       <Section
         title={`${index + 1}번 장 글`}
         action={<span className="hint">{'[ ] = 형광펜'}</span>}

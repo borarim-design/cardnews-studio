@@ -625,6 +625,104 @@ input[type='range']::-moz-range-thumb {
   line-height: 1.3;
 }
 
+/* 글 배치 레이아웃 선택 */
+.layout-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 7px;
+}
+
+.layout-card {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 6px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+.layout-card.active {
+  border-color: var(--lime);
+  box-shadow: 0 0 0 1px var(--lime) inset;
+}
+.layout-name {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.3px;
+  padding-right: 2px;
+}
+.layout-badge {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  background: var(--lime);
+  color: #101115;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  letter-spacing: -0.2px;
+}
+
+.lp-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 44px;
+  border-radius: 6px;
+  background: #0c0d10;
+  border: 1px solid #282b32;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.lp-thumb i {
+  position: absolute;
+  display: block;
+  height: 3px;
+  background: #5b616b;
+  border-radius: 2px;
+}
+
+/* classic — 가운데 세 줄 */
+.lp-classic i:nth-child(1) { left: 22%; right: 22%; top: 36%; }
+.lp-classic i:nth-child(2) { left: 28%; right: 28%; top: 50%; }
+.lp-classic i:nth-child(3) { left: 34%; right: 34%; top: 64%; }
+.lp-classic i:nth-child(4) { display: none; }
+
+/* magazine — 위는 사진, 아래 글 */
+.lp-magazine i:nth-child(1) { left: 0; right: 0; top: 0; height: 46%; border-radius: 0; background: #343a44; }
+.lp-magazine i:nth-child(2) { left: 12%; right: 12%; top: 58%; height: 4px; background: #dbfe59; }
+.lp-magazine i:nth-child(3) { left: 12%; right: 24%; top: 72%; }
+.lp-magazine i:nth-child(4) { display: none; }
+
+/* badge-list — 알약 배지 + 왼쪽 정렬 */
+.lp-badge-list i:nth-child(1) { left: 12%; top: 16%; width: 26%; height: 8px; border-radius: 999px; background: #dbfe59; }
+.lp-badge-list i:nth-child(2) { left: 12%; right: 18%; top: 42%; }
+.lp-badge-list i:nth-child(3) { left: 12%; right: 26%; top: 58%; }
+.lp-badge-list i:nth-child(4) { left: 12%; right: 34%; top: 72%; }
+
+/* quote — 왼쪽 포인트 라인 + 인용 */
+.lp-quote i:nth-child(1) { left: 12%; top: 16%; width: 3px; height: 68%; background: #dbfe59; border-radius: 2px; }
+.lp-quote i:nth-child(2) { left: 24%; right: 22%; top: 40%; height: 4px; }
+.lp-quote i:nth-child(3) { left: 30%; right: 30%; top: 58%; }
+.lp-quote i:nth-child(4) { display: none; }
+
+/* split — 위 포인트 블록 + 아래 카드 */
+.lp-split i:nth-child(1) { left: 0; right: 0; top: 0; height: 44%; border-radius: 0; background: #4a515c; }
+.lp-split i:nth-child(2) { left: 12%; right: 12%; top: 58%; }
+.lp-split i:nth-child(3) { left: 12%; right: 32%; top: 72%; }
+.lp-split i:nth-child(4) { display: none; }
+
+/* big-cover — 큰 제목 한 줄 */
+.lp-big-cover i:nth-child(1) { left: 12%; right: 12%; top: 32%; height: 8px; background: #8b929d; border-radius: 3px; }
+.lp-big-cover i:nth-child(2) { left: 26%; right: 26%; top: 52%; height: 3px; }
+.lp-big-cover i:nth-child(3) { left: 38%; right: 38%; top: 66%; height: 3px; }
+.lp-big-cover i:nth-child(4) { display: none; }
+
 /* 워터마크 위치 그리드 */
 .pos-grid {
   display: grid;
