@@ -5,3 +5,4 @@ tests/gallery
 .DS_Store
 *.local
 .vite
+tests/live
