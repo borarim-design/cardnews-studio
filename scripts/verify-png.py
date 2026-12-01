@@ -69,8 +69,8 @@ else:
 colors = hl.getcolors(maxcolors=1000000) or []
 check('페이지가 비어 있지 않음', len(colors) > 50, f'{len(colors)} colors')
 
-# 6) 레이아웃 6종 (같은 글·같은 배경으로 렌더된 layout-*.png)
-LAYOUTS = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover']
+# 6) 레이아웃 8종 (같은 글·같은 배경으로 렌더된 layout-*.png)
+LAYOUTS = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover', 'top-hero', 'diagonal']
 layout_imgs = {}
 for name in LAYOUTS:
     p = f'{OUT}/layout-{name}.png'
@@ -81,7 +81,7 @@ for name in LAYOUTS:
     layout_imgs[name] = im
     check(f'레이아웃 {name} 1080×1350', im.size == (1080, 1350), str(im.size))
 
-check('레이아웃 6종 PNG 모두 있음', len(layout_imgs) == len(LAYOUTS), f'{sorted(layout_imgs)}')
+check('레이아웃 8종 PNG 모두 있음', len(layout_imgs) == len(LAYOUTS), f'{sorted(layout_imgs)}')
 
 if len(layout_imgs) == len(LAYOUTS):
     # 서로 다른 그림인지 (한 레이아웃이 다른 레이아웃을 덮어쓰지 않았는지)
@@ -91,7 +91,7 @@ if len(layout_imgs) == len(LAYOUTS):
             box = ImageChops.difference(layout_imgs[a], layout_imgs[b]).getbbox()
             if box is None:
                 diffs.append(f'{a}={b}')
-    check('레이아웃 6종이 서로 다른 그림', not diffs, ','.join(diffs))
+    check('레이아웃 8종이 서로 다른 그림', not diffs, ','.join(diffs))
 
     ACCENT = (0x14, 0x14, 0x14)
 
@@ -151,6 +151,96 @@ if len(layout_imgs) == len(LAYOUTS):
     qx = ink_width(layout_imgs['quote'])
     cx = ink_width(layout_imgs['classic'])
     check('quote 글이 카드 안쪽에 모여 있음', qx[0] >= 0 and (qx[1] - qx[0]) > 100, f'quote {qx}, classic {cx}')
+
+    # top-hero: 제목은 위 35% 안, 아래쪽은 거의 비어 있다(캡션은 바닥)
+    th = layout_imgs['top-hero']
+    top_th = ink_pixels(th, 0, int(1350 * 0.35))
+    mid_th = ink_pixels(th, int(1350 * 0.45), int(1350 * 0.8))
+    check('top-hero: 제목이 상단 35%에 몰려 있음', top_th > 200 and top_th > mid_th * 2, f'top {top_th}, mid {mid_th}')
+
+    # diagonal: 좌상단 제목 + 우하단 본문 (좌상단·우하단 모두 잉크, 중앙 왼쪽은 비어 있다)
+    dg = layout_imgs['diagonal']
+    p = dg.load()
+    def zone_ink(x0, x1, y0, y1):
+        n = 0
+        for y in range(y0, y1, 3):
+            for x in range(x0, x1, 3):
+                r, g, b = p[x, y]
+                if r < 110 and g < 110 and b < 110:
+                    n += 1
+        return n
+    tl = zone_ink(60, 560, 120, 520)
+    br = zone_ink(600, 1040, 800, 1250)
+    bl = zone_ink(60, 520, 900, 1250)
+    check('diagonal: 좌상단과 우하단 모두에 글', tl > 60 and br > 60, f'TL {tl}, BR {br}, BL {bl}')
+    check('diagonal: 좌하단은 비어 있음(대각선 리듬)', bl < max(20, tl * 0.4), f'BL {bl} vs TL {tl}')
+
+# 7) 캡컷 자막 프리셋 — 네온 아웃라인(기울인 태그) / 말풍선
+neon = Image.open(f'{OUT}/caption-neon.png').convert('RGB')
+check('네온 프리셋 1080×1350', neon.size == (1080, 1350), str(neon.size))
+
+LIME = (0xDB, 0xFE, 0x59)
+DARK = (0x2B, 0x2B, 0x2E)
+
+p = neon.load()
+
+def count_at(im, pred, box, step=2):
+    q = im.load()
+    x0, y0, x1, y1 = box
+    n = 0
+    for y in range(y0, y1, step):
+        for x in range(x0, x1, step):
+            if pred(q[x, y]):
+                n += 1
+    return n
+
+def is_lime(px, tol=26):
+    return all(abs(px[i] - LIME[i]) <= tol for i in range(3))
+
+# 태그 박스(상단 y 420~482)에 라임 형광펜이 널리 칠해짐 — 제목 글자보다 테두리가 목록한 띠
+band_ys = [y for y in range(380, 520) if sum(1 for x in range(400, 700, 4) if is_lime(p[x, y])) > 8]
+check('네온: 기울인 라임 태그 띠 존재', len(band_ys) >= 12, f'y {band_ys[0] if band_ys else None}~{band_ys[-1] if band_ys else None} ({len(band_ys)}줄)')
+
+# 기울기(-4°) — 태그 띠의 위쪽 경계가 좌우에서 다르다
+if band_ys:
+    y0, y1 = band_ys[0], band_ys[-1]
+    tops = []
+    for x in range(430, 620, 8):
+        col = [y for y in range(y0 - 6, y1 + 6) if is_lime(p[x, y])]
+        if col:
+            tops.append((x, col[0]))
+    if len(tops) >= 4:
+        slope = tops[-1][1] - tops[0][1]
+        check('네온: 태그가 기울어져 있음', abs(slope) >= 4, f'{tops[0]} → {tops[-1]} (Δ{slope}px)')
+    else:
+        check('네온: 태그가 기울어져 있음', False, '태그 띠를 찾지 못함')
+
+# 제목이 외곽선 덕분에 목록한 검정 테두리를 갖는다
+black = count_at(neon, lambda px: max(px) < 40, (200, 480, 900, 620))
+check('네온: 제목에 두꺼운 검정 외곽선', black > 2000, f'{black} px')
+
+bubble = Image.open(f'{OUT}/caption-bubble.png').convert('RGB')
+check('말풍선 프리셋 1080×1350', bubble.size == (1080, 1350), str(bubble.size))
+
+white_top = count_at(bubble, lambda px: min(px) > 240, (400, 420, 700, 482))
+check('말풍선: 상단에 흰 말풍선 태그', white_top > 400, f'{white_top} px')
+
+# 본문 말풍선 — 바탕(#2B2B2E)보다 어두운 판이 글자 뒤에 깔린다
+dark_body = count_at(bubble, lambda px: max(px) < 32, (340, 620, 760, 800))
+check('말풍선: 본문 뒤에 말풍선 카드', dark_body > 3000, f'{dark_body} px')
+
+# 꼬리 — 말풍선 아래에 좁은 삼각형
+bubble_tail = count_at(bubble, lambda px: max(px) < 32, (340, 780, 470, 860))
+check('말풍선: 본문 꼬리', bubble_tail > 200, f'{bubble_tail} px')
+check('말풍선 프리셋과 네온 프리셋이 서로 다른 그림', ImageChops.difference(neon, bubble).getbbox() is not None)
+
+# 미리보기 == 내보내기 (말풍선 카드)
+cap_prev = Image.open(f'{OUT}/preview-caption.png').convert('RGB')
+cap_exp = Image.open(f'{OUT}/export-caption.png').convert('RGB')
+if cap_prev.size == cap_exp.size:
+    check('말풍선 장: 미리보기 == 내보내기 PNG', ImageChops.difference(cap_prev, cap_exp).getbbox() is None)
+else:
+    check('말풍선 장: 미리보기 == 내보내기 PNG', False, f'{cap_prev.size} vs {cap_exp.size}')
 
 print()
 if fails:

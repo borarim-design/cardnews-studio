@@ -1,4 +1,4 @@
-import type { CardLayout, Chip, RectShape, TextBlock } from './layout';
+import type { BubbleShape, CardLayout, Chip, RectShape, TextBlock } from './layout';
 import { measureText } from './layout';
 import { cssFont } from './fonts';
 import { getImage } from './images';
@@ -50,6 +50,31 @@ function fillRectShape(ctx: Ctx, s: RectShape) {
     ctx.stroke();
   }
   ctx.restore();
+}
+
+/** 말풍선 꼬리 — 둥근 사각형 아래에 붙는 삼각형 */
+function tailPath(ctx: Ctx, x: number, w: number, baseY: number, h: number) {
+  ctx.beginPath();
+  ctx.moveTo(x, baseY - 2);
+  ctx.lineTo(x + w, baseY - 2);
+  ctx.lineTo(x + w * 0.28, baseY + h);
+  ctx.closePath();
+}
+
+function fillBubbleShape(ctx: Ctx, s: BubbleShape) {
+  fillRectShape(ctx, s);
+  if (s.tail && s.fill) {
+    ctx.save();
+    ctx.fillStyle = s.fill;
+    tailPath(ctx, s.tail.x, s.tail.w, s.y + s.h, s.tail.h);
+    ctx.fill();
+    if (s.stroke) {
+      ctx.strokeStyle = s.stroke;
+      ctx.lineWidth = s.lw ?? 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 function drawBackground(ctx: Ctx, lay: CardLayout) {
@@ -121,23 +146,26 @@ function drawBlock(ctx: Ctx, block: TextBlock, accent: string, accentText: strin
       if (block.shadow) {
         ctx.shadowColor = block.shadow.color;
         ctx.shadowBlur = block.shadow.blur;
-        ctx.shadowOffsetY = block.size * 0.05;
+        ctx.shadowOffsetX = block.shadow.offsetX ?? 0;
+        ctx.shadowOffsetY = block.shadow.offsetY ?? block.size * 0.05;
       }
       const color = run.hl ? accentText : block.color;
-      if (block.stroke) {
-        ctx.strokeStyle = block.stroke.color;
-        ctx.lineWidth = block.stroke.width;
+      // 형광펜으로 칠한 구간은 바탕이 이미 있으니 외곽선을 그리지 않는다(글자가 묻히는 걸 막음)
+      const strokeOn = block.stroke && !run.hl;
+      if (strokeOn) {
+        ctx.strokeStyle = block.stroke!.color;
+        ctx.lineWidth = block.stroke!.width;
         ctx.lineJoin = 'round';
         ctx.miterLimit = 2;
       }
       if (Math.abs(block.ls) < 0.01) {
-        if (block.stroke) ctx.strokeText(run.text, block.x + run.x, baseline);
+        if (strokeOn) ctx.strokeText(run.text, block.x + run.x, baseline);
         ctx.fillStyle = color;
         ctx.fillText(run.text, block.x + run.x, baseline);
       } else {
         let x = block.x + run.x;
         for (const ch of run.text) {
-          if (block.stroke) ctx.strokeText(ch, x, baseline);
+          if (strokeOn) ctx.strokeText(ch, x, baseline);
           ctx.fillStyle = color;
           ctx.fillText(ch, x, baseline);
           x += measureText(ch, font, 0) + block.ls;
@@ -154,15 +182,29 @@ function drawChip(ctx: Ctx, chip: Chip) {
   if (chip.opacity !== undefined) ctx.globalAlpha = Math.max(0.05, Math.min(1, chip.opacity));
   const w = measureText(chip.text, font, 0);
   const top = chip.y;
-  if (chip.bg) {
-    const bx = chip.align === 'left' ? chip.x - chip.bg.padX : chip.align === 'center' ? chip.x - w / 2 - chip.bg.padX : chip.x - w - chip.bg.padX;
-    const by = top - chip.bg.padY;
-    const bw = w + chip.bg.padX * 2;
-    const bh = chip.size * 1.14 + chip.bg.padY * 2;
+  const bg = chip.bg;
+  // 태그 박스 중심을 축으로 회전시킨다(기울인 형광펜 태그)
+  if (chip.rotate) {
+    const cx = chip.x + (chip.align === 'left' ? w / 2 : chip.align === 'center' ? 0 : -w / 2);
+    const cy = top + chip.size * 0.57;
+    ctx.translate(cx, cy);
+    ctx.rotate((chip.rotate * Math.PI) / 180);
+    ctx.translate(-cx, -cy);
+  }
+  if (bg) {
+    const bx = chip.align === 'left' ? chip.x - bg.padX : chip.align === 'center' ? chip.x - w / 2 - bg.padX : chip.x - w - bg.padX;
+    const by = top - bg.padY;
+    const bw = w + bg.padX * 2;
+    const bh = chip.size * 1.14 + bg.padY * 2;
     ctx.save();
-    ctx.fillStyle = chip.bg.color;
-    roundRectPath(ctx, bx, by, bw, bh, chip.bg.radius);
+    ctx.fillStyle = bg.color;
+    roundRectPath(ctx, bx, by, bw, bh, bg.radius);
     ctx.fill();
+    if (bg.tail) {
+      const tx = bg.tail.side === 'left' ? bx + bw * 0.16 : bg.tail.side === 'right' ? bx + bw * 0.68 : bx + bw / 2 - bw * 0.09;
+      tailPath(ctx, tx, bw * 0.18 + 6, by + bh, bg.tail.h);
+      ctx.fill();
+    }
     ctx.restore();
   }
   ctx.save();
@@ -190,6 +232,7 @@ export function drawLayout(ctx: Ctx, lay: CardLayout, scale = 1) {
     ctx.restore();
   }
   for (const s of lay.rects) fillRectShape(ctx, s);
+  for (const b of lay.bubbles) fillBubbleShape(ctx, b);
   for (const b of lay.blocks) drawBlock(ctx, b, lay.accent, lay.accentText);
   for (const c of lay.chips) drawChip(ctx, c);
   ctx.restore();

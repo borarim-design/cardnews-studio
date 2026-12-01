@@ -240,8 +240,8 @@ async function main() {
   );
   fs.writeFileSync(path.join(out, 'preview-canvas.png'), Buffer.from(dataUrl.split(',')[1], 'base64'));
 
-  /* ------------------------------------------------ 레이아웃 6종 + 자동 추천 */
-  const LAYOUTS = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover'];
+  /* ------------------------------------------------ 레이아웃 8종 + 자동 추천 */
+  const LAYOUTS = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover', 'top-hero', 'diagonal'];
   const recOf = () =>
     page.evaluate(() => {
       const el = document.querySelector('[data-layout][data-recommend="true"]');
@@ -261,7 +261,7 @@ async function main() {
     const active = await activeOf();
     layoutPicks.push(`${id}:${active === id ? 'ok' : `bad(${active})`}`);
   }
-  check('레이아웃 6종 버튼이 모두 적용됨', layoutPicks.every((s) => s.endsWith(':ok')), layoutPicks.join(' '));
+  check('레이아웃 8종 버튼이 모두 적용됨', layoutPicks.every((s) => s.endsWith(':ok')), layoutPicks.join(' '));
 
   const recVisible = await page.isVisible('[data-testid="layout-reason"]');
   const recText = (await page.textContent('[data-testid="layout-reason"]')) || '';
@@ -281,8 +281,7 @@ async function main() {
     if (!rec || active !== rec) applyOk = false;
   }
   check('장마다 추천 배치가 있고 ‘적용’이 그 배치를 고름', applyOk, recs.join(','));
-  check('표지 추천은 표지형(빅타이틀/매거진)', recs[0] === 'big-cover' || recs[0] === 'magazine', String(recs[0]));
-  check('마지막 장 추천은 인용구형', recs[recs.length - 1] === 'quote', String(recs[recs.length - 1]));
+  check('표지 추천은 표지형(빅타이틀/매거진)', recs[0] === 'big-cover' || recs[0] === 'magazine', String(recs[0]));  check('마지막 장 추천은 인용구형', recs[recs.length - 1] === 'quote', String(recs[recs.length - 1]));
 
   await page.click('[data-testid="layout-apply-all"]');
   await page.waitForTimeout(700);
@@ -310,9 +309,9 @@ async function main() {
   await page.click('[data-testid="tab-text"]');
   await page.waitForTimeout(200);
   const photoRec = await recOf();
-  check('표지에 사진을 넣으면 매거진형을 추천', photoRec === 'magazine', String(photoRec));
+  check('표지에 사진을 넣으면 상단 히어로형을 추천', photoRec === 'top-hero', String(photoRec));
 
-  /* 검증용 고정 문서: 6종 레이아웃을 같은 글·같은 배경으로 렌더 */
+  /* 검증용 고정 문서: 8종 레이아웃을 같은 글·같은 배경으로 렌더 */
   await page.evaluate(() => {
     const raw = localStorage.getItem('cardnews-studio:v1');
     const doc = JSON.parse(raw);
@@ -366,8 +365,119 @@ async function main() {
       check(`레이아웃 ${id} 캔버스 1080×1350`, false, `${shot.w}×${shot.h}`);
     }
   }
-  check('레이아웃 6종 렌더 캔버스 1080×1350', true, 'layout-*.png');
+  check('레이아웃 8종 렌더 캔버스 1080×1350', true, 'layout-*.png');
   await page.screenshot({ path: path.join(out, 'mobile-09-layouts.png') });
+
+  /* ------------------------------------------------ 캡컷 자막 스타일 프리셋 5종 */
+  await page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem('cardnews-studio:v1'));
+    const style = {
+      ...doc.cards[0].style,
+      bgType: 'solid',
+      bgSolid: '#2B2B2E',
+      gradFrom: '#2B2B2E',
+      gradTo: '#2B2B2E',
+      photo: null,
+      textColor: '#FFFFFF',
+      subColor: '#D8D8D8',
+      accent: '#DBFE59',
+      accentText: '#141414',
+      outline: false,
+      shadow: false,
+      layout: 'classic',
+      subTagStyle: 'none',
+      subTagText: '',
+      bubbleBody: false,
+    };
+    doc.cards = [
+      {
+        id: 'c_captest',
+        role: 'cover',
+        title: '오늘의 자막',
+        body: '한 줄 설명입니다\n[강조] 단어도 있어요',
+        style,
+      },
+    ];
+    localStorage.setItem('cardnews-studio:v1', JSON.stringify(doc));
+  });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="preview-canvas"][data-ready="true"]', { timeout: 20000 });
+  await page.click('[data-testid="tab-text"]');
+  await page.waitForTimeout(200);
+
+  const styleNow = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('cardnews-studio:v1')).cards[0].style);
+  const canvasShot = () =>
+    page.evaluate(() => document.querySelector('[data-testid="preview-canvas"]').toDataURL('image/png'));
+  const presetCount = await page.evaluate(
+    () => document.querySelectorAll('[data-testid^="caption-preset-"]').length,
+  );
+  check('캡컷 자막 프리셋 5종 버튼 표시', presetCount === 5, `${presetCount}개`);
+
+  const before = await canvasShot();
+  await page.click('[data-testid="caption-preset-neon-outline"]');
+  await page.waitForTimeout(500);
+  const sNeon = await styleNow();
+  const afterNeon = await canvasShot();
+  check(
+    '네온 아웃라인: 굵은 외곽선 + 형광펜 태그',
+    sNeon.outline === true && sNeon.outlineWidth >= 12 && sNeon.subTagStyle === 'tilted-hl',
+    `outline=${sNeon.outline}/${sNeon.outlineWidth} tag=${sNeon.subTagStyle}`,
+  );
+  check('프리셋 적용이 캔버스에 반영됨', before !== afterNeon, 'neon');
+  fs.writeFileSync(path.join(out, 'caption-neon.png'), Buffer.from(afterNeon.split(',')[1], 'base64'));
+
+  await page.click('[data-testid="caption-preset-label-box"]');
+  await page.waitForTimeout(500);
+  const sLabel = await styleNow();
+  check(
+    '화이트 라벨 박스: 흰 캡슐 태그 + 포인트 강조',
+    sLabel.subTagStyle === 'pill-white' && sLabel.outline === false && sLabel.accent !== sNeon.accent,
+    `tag=${sLabel.subTagStyle} accent=${sLabel.accent}`,
+  );
+
+  await page.click('[data-testid="caption-preset-jeju-3d"]');
+  await page.waitForTimeout(500);
+  const s3d = await styleNow();
+  check(
+    '제주 3D: 깊은 그림자 + 두꺼운 외곽선',
+    s3d.shadow === true && s3d.shadowBlur === 24 && (s3d.shadowOffsetY ?? 0) > 0 && s3d.outlineWidth >= 12,
+    `blur=${s3d.shadowBlur} offset=${s3d.shadowOffsetY} outline=${s3d.outlineWidth}`,
+  );
+
+  await page.click('[data-testid="caption-preset-clean"]');
+  await page.waitForTimeout(500);
+  const sClean = await styleNow();
+  check('클린 자막: 외곽선 없이 그림자만', sClean.outline === false && sClean.shadow === true && sClean.subTagStyle === 'none', `tag=${sClean.subTagStyle}`);
+
+  await page.click('[data-testid="caption-preset-bubble"]');
+  await page.waitForTimeout(500);
+  const sBubble = await styleNow();
+  const bubbleShot = await canvasShot();
+  check(
+    '말풍선 자막: 말풍선 태그 + 말풍선 본문 카드',
+    sBubble.subTagStyle === 'speech-bubble' && sBubble.bubbleBody === true,
+    `tag=${sBubble.subTagStyle} body=${sBubble.bubbleBody}`,
+  );
+  check('말풍선 태그 이름이 UI에 표시됨', ((await page.textContent('[data-testid="subtag-current"]')) || '').includes('말풍선'));
+  fs.writeFileSync(path.join(out, 'caption-bubble.png'), Buffer.from(bubbleShot.split(',')[1], 'base64'));
+
+  await page.fill('[data-testid="subtag-input"]', 'WEDDING NOTE');
+  await page.waitForTimeout(500);
+  const sTag = await styleNow();
+  check('태그 문구 직접 입력이 저장됨', sTag.subTagText === 'WEDDING NOTE', String(sTag.subTagText));
+  const customShot = await canvasShot();
+  check('태그 문구 변경이 캔버스에 반영됨', customShot !== bubbleShot, 'subtag');
+
+  // 말풍선 태그가 있는 상태에서 PNG 내보내기도 같은 그림인지
+  await page.click('[data-testid="open-export"]');
+  const [capDl] = await Promise.all([page.waitForEvent('download'), page.click('text=현재 장만 저장')]);
+  await capDl.saveAs(path.join(out, 'export-caption.png'));
+  const capPrev = await page.evaluate(() =>
+    document.querySelector('[data-testid="preview-canvas"]').toDataURL('image/png'),
+  );
+  fs.writeFileSync(path.join(out, 'preview-caption.png'), Buffer.from(capPrev.split(',')[1], 'base64'));
+  check('말풍선 카드 PNG 내보내기', fs.statSync(path.join(out, 'export-caption.png')).size > 10000);
 
   /* 비율 3종 × 레이아웃 6종 모두 렌더되는지 */
   let ratioOk = true;
@@ -397,7 +507,7 @@ async function main() {
       }
     }
   }
-  check('비율 3종 × 레이아웃 6종 모두 렌더', ratioOk, ratioNotes.join(' '));
+  check('비율 3종 × 레이아웃 8종 모두 렌더', ratioOk, ratioNotes.join(' '));
 
   /* 형광펜 · 빈 줄 픽셀 검증용 내보내기 */
   await page.evaluate(() => localStorage.clear());

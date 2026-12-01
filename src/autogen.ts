@@ -195,7 +195,7 @@ const SUMMARY = /(정리|요약|마무리|결론|한 줄|기억해|저장해|저
 
 /**
  * 장의 글 내용·역할·사진 여부를 보고 어울리는 글 배치를 고른다.
- * 우선순위: 표지 → 엔딩 → 사진 본문 → 리스트 → 비교/구분 → 기본.
+ * 우선순위: 표지 → 엔딩 → 사진 본문 → 리스트 → 짧은 자막(대각선) → 비교/구분 → 기본.
  */
 export function recommendLayout(card: Card, index: number, total: number): LayoutRecommendation {
   const title = card.title.trim();
@@ -207,7 +207,7 @@ export function recommendLayout(card: Card, index: number, total: number): Layou
 
   if (isCover) {
     if (hasPhoto) {
-      return { layout: 'magazine', reason: '표지에 사진을 크게 살리고 아래에 제목을 앉히는 배치예요' };
+      return { layout: 'top-hero', reason: '사진 속 피사체를 가리지 않게 제목을 위로 올리는 상단 히어로형이 좋아요' };
     }
     if (!title) {
       return { layout: 'classic', reason: '표지 제목이 비어 있어 기본 중앙형으로 둡니다' };
@@ -237,6 +237,11 @@ export function recommendLayout(card: Card, index: number, total: number): Layou
   if (bullets >= 2 || numbered >= 2 || (lines.length >= 3 && shortLines === lines.length)) {
     const n = Math.max(bullets, numbered, lines.length);
     return { layout: 'badge-list', reason: `목록이 ${n}줄이라 번호 배지로 정리하면 한눈에 들어와요` };
+  }
+
+  // 제목 + 짧은 자막 한두 줄 → 좌상단 제목 · 우하단 본문의 대각선 배치
+  if (title && lines.length <= 2 && charCount(body) <= 70) {
+    return { layout: 'diagonal', reason: '짧은 자막 한두 줄이라 제목·본문을 대각선으로 나누면 여백이 살아나요' };
   }
 
   if (COMPARE.test(all) || SUMMARY.test(all)) {

@@ -124,3 +124,96 @@
   font-display: swap;
   src: url('./assets/fonts/bagel-400.woff2') format('woff2');
 }
+
+/* ---- 눈누(noonnu.co.kr) 무료 폰트 추가분 ---- */
+@font-face {
+  font-family: 'NEXON Lv2 Gothic';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/nexonlv2-400.woff') format('woff');
+}
+@font-face {
+  font-family: 'NEXON Lv2 Gothic';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/nexonlv2-700.woff') format('woff');
+}
+@font-face {
+  font-family: 'Bookk Gothic';
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/bookkgothic-300.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Bookk Gothic';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/bookkgothic-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Hakgyoansim Byeoljari';
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/byeoljari-300.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Hakgyoansim Byeoljari';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/byeoljari-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Jeju Myeongjo';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/jejumyeongjo-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Wanjunuriche';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/wanjunuri-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'ELAND Choice';
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/elandchoice-300.woff') format('woff');
+}
+@font-face {
+  font-family: 'ELAND Choice';
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/elandchoice-500.woff') format('woff');
+}
+@font-face {
+  font-family: 'ELAND Choice';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/elandchoice-700.woff') format('woff');
+}
+@font-face {
+  font-family: 'Hankyoreh Gyeolche';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/hankyoreh-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Chosun Gulim';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/chosungulim-400.woff') format('woff');
+}

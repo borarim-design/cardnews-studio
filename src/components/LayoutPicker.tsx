@@ -4,7 +4,7 @@ import { LAYOUT_PRESET_LABEL } from '../layout';
 import { recommendLayout } from '../autogen';
 import { Section, Toggle } from './ui';
 
-/** 레이아웃 6종 선택 + 추천 표시 */
+/** 레이아웃 8종 선택 + 추천 표시 */
 export function LayoutPicker({
   doc,
   index,

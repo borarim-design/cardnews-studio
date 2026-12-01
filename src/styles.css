@@ -723,6 +723,70 @@ input[type='range']::-moz-range-thumb {
 .lp-big-cover i:nth-child(3) { left: 38%; right: 38%; top: 66%; height: 3px; }
 .lp-big-cover i:nth-child(4) { display: none; }
 
+/* top-hero — 위에 제목 히어로, 아래는 사진 */
+.lp-top-hero i:nth-child(1) { left: 12%; right: 30%; top: 14%; height: 7px; background: #dbfe59; border-radius: 3px; }
+.lp-top-hero i:nth-child(2) { left: 12%; right: 18%; top: 30%; }
+.lp-top-hero i:nth-child(3) { left: 0; right: 0; top: 52%; height: 48%; border-radius: 0; background: #343a44; }
+.lp-top-hero i:nth-child(4) { display: none; }
+
+/* diagonal — 좌상단 제목 + 우하단 본문 */
+.lp-diagonal i:nth-child(1) { left: 12%; top: 16%; width: 8px; height: 34%; border-radius: 2px; background: #dbfe59; }
+.lp-diagonal i:nth-child(2) { left: 22%; right: 34%; top: 20%; height: 4px; }
+.lp-diagonal i:nth-child(3) { left: 52%; right: 12%; top: 60%; }
+.lp-diagonal i:nth-child(4) { left: 62%; right: 12%; top: 74%; }
+
+/* 캡컷 자막 스타일 프리셋 */
+.preset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: linear-gradient(160deg, var(--panel-2), var(--panel));
+}
+.preset-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.preset-card:hover {
+  border-color: #3d434d;
+}
+.preset-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.preset-emoji {
+  font-size: 14px;
+  line-height: 1;
+}
+.preset-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+}
+.preset-desc {
+  font-size: 9.5px;
+  color: var(--muted-2);
+  line-height: 1.35;
+  letter-spacing: -0.2px;
+}
+
+/* 서브 태그 4택 — 좁은 화면에서 두 줄로 */
+.seg-wrap .seg {
+  flex-wrap: wrap;
+}
+.seg-wrap .seg button {
+  flex: 1 1 44%;
+}
+
 /* 워터마크 위치 그리드 */
 .pos-grid {
   display: grid;

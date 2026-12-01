@@ -24,6 +24,15 @@ export const FONTS: FontDef[] = [
   { key: 'maruburi', label: '마루부리', family: 'MaruBuri', weights: [400], note: '정갈한 명조 계열' },
   { key: 'gaegu', label: '개구체', family: 'Gaegu', weights: [400, 700], note: '꾸불꾸불 손글씨' },
   { key: 'bagel', label: '베이글팻원', family: 'Bagel Fat One', weights: [400], note: '영문 포인트' },
+  // ── 눈누(noonnu.cc) 추가분 ──────────────────────────────────────────
+  { key: 'nexonlv2', label: '넥슨 Lv.2 고딕', family: 'NEXON Lv2 Gothic', weights: [400, 700], note: '깔끔한 게임·브랜드 고딕' },
+  { key: 'bookkgothic', label: '부크크 고딕', family: 'Bookk Gothic', weights: [300, 700], note: '책 본문 같은 단정한 고딕' },
+  { key: 'byeoljari', label: '학교안심 별자리', family: 'Hakgyoansim Byeoljari', weights: [300, 700], note: '동글동글 학교 감성' },
+  { key: 'jejumyeongjo', label: '제주명조', family: 'Jeju Myeongjo', weights: [400], note: '제주 감성 붓 명조' },
+  { key: 'wanjunuri', label: '완주누리체', family: 'Wanjunuriche', weights: [400], note: '부드러운 붓글씨 본문' },
+  { key: 'elandchoice', label: '이랜드 초이스체', family: 'ELAND Choice', weights: [300, 500, 700], note: '패션 브랜드 감성 고딕' },
+  { key: 'hankyoreh', label: '한겨레결체', family: 'Hankyoreh Gyeolche', weights: [400], note: '신문 제목 같은 결' },
+  { key: 'chosungulim', label: '조선굴림체', family: 'Chosun Gulim', weights: [400], note: '옛 신문 굴림 제목' },
 ];
 
 export const DEFAULT_FAMILY = 'Pretendard';

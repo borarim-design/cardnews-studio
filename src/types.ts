@@ -7,9 +7,42 @@ export type BgType = 'solid' | 'gradient' | 'photo';
  * 한 장의 글 배치 방식(레이아웃 프리셋).
  * (raster 결과물인 `CardLayout` 은 `src/layout.ts` 에 있고, 이쪽은 사용자가 고르는 값이다.)
  */
-export type CardLayoutPreset = 'classic' | 'magazine' | 'badge-list' | 'quote' | 'split' | 'big-cover';
-export const CARD_LAYOUTS: CardLayoutPreset[] = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover'];
+export type CardLayoutPreset =
+  | 'classic'
+  | 'magazine'
+  | 'badge-list'
+  | 'quote'
+  | 'split'
+  | 'big-cover'
+  | 'top-hero'
+  | 'diagonal';
+export const CARD_LAYOUTS: CardLayoutPreset[] = [
+  'classic',
+  'magazine',
+  'badge-list',
+  'quote',
+  'split',
+  'big-cover',
+  'top-hero',
+  'diagonal',
+];
 export const DEFAULT_LAYOUT: CardLayoutPreset = 'classic';
+
+/**
+ * 제목 위에 얹는 캡컷 자막식 서브 태그 장식.
+ * - `none`: 그리지 않음 (기본값 · 옛 저장본과 호환)
+ * - `tilted-hl`: 형광펜 박스를 -4° 기울여 찍은 네온 태그
+ * - `pill-white`: 흰색 라운드 캡슐 라벨 (글자는 어둡게)
+ */
+export type SubTagStyle = 'none' | 'tilted-hl' | 'pill-white' | 'speech-bubble';
+export const SUB_TAG_STYLES: SubTagStyle[] = ['none', 'tilted-hl', 'pill-white', 'speech-bubble'];
+export const SUB_TAG_LABEL: Record<SubTagStyle, string> = {
+  none: '없음',
+  'tilted-hl': '형광펜 태그',
+  'pill-white': '라벨 박스',
+  'speech-bubble': '말풍선',
+};
+
 export type GridPos =
   | 'top-left'
   | 'top-center'
@@ -66,6 +99,16 @@ export interface CardStyle {
   photo: PhotoAdjust | null;
   /** 글 배치 프리셋. 없으면(옛 저장본·직접 주입한 문서) 'classic'. */
   layout?: CardLayoutPreset;
+  /** 제목 위 서브 태그 장식. 없으면 'none'. */
+  subTagStyle?: SubTagStyle;
+  /** 서브 태그 문구. 비면 워터마크 계정 → 역할 라벨 순으로 자동 채운다. */
+  subTagText?: string;
+  /** 그림자 좌우 오프셋 (px @1080). 없으면 0. */
+  shadowOffsetX?: number;
+  /** 그림자 위아래 오프셋 (px @1080). 없으면 글자 크기의 5%. */
+  shadowOffsetY?: number;
+  /** 본문 글자를 말풍선 카드로 감싸 그린다. 없으면 false. */
+  bubbleBody?: boolean;
 }
 
 export interface Card {

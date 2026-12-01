@@ -2,7 +2,7 @@ import type { Align, Card, CardLayoutPreset, Deco, Doc, GridPos, Ratio, ThemeSty
 import { DEFAULT_LAYOUT } from './types';
 import { cssFont, nearestWeight } from './fonts';
 import { isLight, mix, withAlpha } from './colors';
-import { parseRuns } from './format';
+import { charCount, parseRuns } from './format';
 import type { Run } from './format';
 
 export const CANVAS_W = 1080;
@@ -74,6 +74,8 @@ export interface LaidLine {
 
 export interface TextBlock {
   x: number;
+  /** 줄바꿈에 쓴 최대 폭 (서브 태그를 글자 덩어리 가운데에 맞출 때 쓴다) */
+  maxW: number;
   lines: LaidLine[];
   size: number;
   family: string;
@@ -84,7 +86,8 @@ export interface TextBlock {
   height: number;
   top: number;
   stroke: { color: string; width: number } | null;
-  shadow: { color: string; blur: number } | null;
+  /** offsetX/offsetY 를 주지 않으면 0 / 글자 크기의 5% */
+  shadow: { color: string; blur: number; offsetX?: number; offsetY?: number } | null;
 }
 
 export interface RectGradient {
@@ -114,6 +117,11 @@ export interface EllipseShape {
   fill: string;
 }
 
+/** 꼬리 달린 말풍선. `tail` 은 꼬리 시작 x·폭·높이 (없으면 꼬리 없이 둥근 사각형). */
+export interface BubbleShape extends RectShape {
+  tail?: { x: number; w: number; h: number };
+}
+
 export interface Chip {
   text: string;
   /** 텍스트 정렬 기준점 */
@@ -125,7 +133,9 @@ export interface Chip {
   color: string;
   align: Align;
   opacity?: number;
-  bg?: { color: string; radius: number; padX: number; padY: number };
+  bg?: { color: string; radius: number; padX: number; padY: number; tail?: { side: 'left' | 'center' | 'right'; h: number } };
+  /** 도(°). 캡컷식 기울인 형광펜 태그에 쓴다. */
+  rotate?: number;
 }
 
 export interface PhotoDraw {
@@ -147,6 +157,7 @@ export interface CardLayout {
   photo: PhotoDraw | null;
   rects: RectShape[];
   ellipses: EllipseShape[];
+  bubbles: BubbleShape[];
   blocks: TextBlock[];
   chips: Chip[];
 }
@@ -177,7 +188,7 @@ interface BlockOpts {
   hlOn: boolean;
   maxW: number;
   stroke: { color: string; width: number } | null;
-  shadow: { color: string; blur: number } | null;
+  shadow: { color: string; blur: number; offsetX?: number; offsetY?: number } | null;
 }
 
 function tokenize(runs: Run[]): Token[] {
@@ -298,6 +309,7 @@ function makeBlock(
   const { lines, height } = layoutLines(raw.trim(), opts);
   return {
     x: 0,
+    maxW,
     lines,
     size,
     family: o.family,
@@ -371,7 +383,9 @@ function compose(card: Card, st: ThemeStyle, box: Box, hlOn: boolean, scale: num
   const baseTitle = Math.round((isBody ? st.bodySize * 1.52 : st.titleSize) * scale);
   const bodySize = Math.round(st.bodySize * scale);
   const stroke = st.outline ? { color: st.outlineColor, width: st.outlineWidth } : null;
-  const shadow = st.shadow ? { color: st.shadowColor, blur: st.shadowBlur } : null;
+  const shadow = st.shadow
+    ? { color: st.shadowColor, blur: st.shadowBlur, offsetX: st.shadowOffsetX, offsetY: st.shadowOffsetY }
+    : null;
 
   const common = {
     family: st.titleFont,
@@ -543,6 +557,8 @@ export const LAYOUT_PRESET_LABEL: Record<CardLayoutPreset, string> = {
   quote: '인용구 강조형',
   split: '상하 분할형',
   'big-cover': '빅타이틀 표지형',
+  'top-hero': '상단 히어로형',
+  diagonal: '대각선 자막형',
 };
 
 interface Ctx {
@@ -558,6 +574,7 @@ interface Ctx {
 interface Placed {
   blocks: TextBlock[];
   rects: RectShape[];
+  bubbles?: BubbleShape[];
   chips: Chip[];
 }
 
@@ -572,7 +589,9 @@ function titleOpts(c: Ctx, over: Partial<Omit<BlockOpts, 'size' | 'maxW'>> = {})
     align: st.align,
     hlOn: c.hlOn,
     stroke: st.outline ? { color: st.outlineColor, width: st.outlineWidth } : null,
-    shadow: st.shadow ? { color: st.shadowColor, blur: st.shadowBlur } : null,
+    shadow: st.shadow
+      ? { color: st.shadowColor, blur: st.shadowBlur, offsetX: st.shadowOffsetX, offsetY: st.shadowOffsetY }
+      : null,
     ...over,
   };
 }
@@ -588,7 +607,9 @@ function bodyOpts(c: Ctx, over: Partial<Omit<BlockOpts, 'size' | 'maxW'>> = {}):
     align: st.align,
     hlOn: c.hlOn,
     stroke: st.outline ? { color: st.outlineColor, width: st.outlineWidth } : null,
-    shadow: st.shadow ? { color: st.shadowColor, blur: st.shadowBlur } : null,
+    shadow: st.shadow
+      ? { color: st.shadowColor, blur: st.shadowBlur, offsetX: st.shadowOffsetX, offsetY: st.shadowOffsetY }
+      : null,
     ...over,
   };
 }
@@ -824,6 +845,7 @@ function layoutQuote(c: Ctx): Placed {
 
   const mark: TextBlock = {
     x: 0,
+    maxW: textW,
     lines: [
       {
         runs: [{ text: '\u201C', hl: false, x: 0, w: measureText('\u201C', cssFont(st.titleFont, st.titleWeight, quoteSize), 0) }],
@@ -989,6 +1011,149 @@ function layoutBigCover(c: Ctx): Placed {
   return { blocks, rects, chips: [] };
 }
 
+/* --- 7. diagonal: 좌상단 제목 + 우하단 본문 (사진 피사체를 비켜 감) ------- */
+
+function layoutDiagonal(c: Ctx): Placed {
+  const { card, st, frame, H } = c;
+  const rects: RectShape[] = [];
+  const hasTitle = !!card.title.trim();
+  const hasBody = !!card.body.trim();
+  if (!hasTitle && !hasBody) return { blocks: [], rects, chips: [] };
+
+  const titleW = Math.round(frame.w * (hasBody ? 0.62 : 0.76));
+  const titleBox: Box = {
+    x: frame.x,
+    y: frame.y,
+    w: titleW,
+    h: Math.round(frame.h * (hasBody ? 0.4 : 0.64)),
+  };
+  const bodyW = Math.round(frame.w * 0.54);
+  const bodyX = frame.x + frame.w - bodyW;
+
+  if (c.photo) {
+    rects.push({
+      x: 0,
+      y: 0,
+      w: CANVAS_W,
+      h: Math.round(H * 0.46),
+      r: 0,
+      grad: { from: scrim(st.textColor, 0.6), to: scrim(st.textColor, 0), angle: 180 },
+    });
+    rects.push({
+      x: 0,
+      y: Math.round(H * 0.56),
+      w: CANVAS_W,
+      h: H - Math.round(H * 0.56),
+      r: 0,
+      grad: { from: scrim(st.textColor, 0), to: scrim(st.textColor, 0.66), angle: 180 },
+    });
+  } else {
+    rects.push({ x: frame.x, y: frame.y, w: 76, h: 8, r: 4, fill: st.accent });
+  }
+
+  const blocks: TextBlock[] = [];
+  const baseTitle = isBodyCard(card) ? Math.round(st.bodySize * 1.36) : Math.round(st.titleSize * 0.88);
+  if (hasTitle) {
+    const title = fitText(card.title, baseTitle, titleOpts(c, { align: 'left' }), titleBox.w, titleBox.h, 3);
+    title.x = titleBox.x;
+    title.top = c.photo ? titleBox.y : titleBox.y + 30;
+    blocks.push(title);
+  }
+  if (hasBody) {
+    const body = fitText(
+      card.body,
+      Math.round(st.bodySize * 0.94),
+      bodyOpts(c, { align: 'right', color: hasTitle ? st.subColor : st.textColor }),
+      bodyW,
+      Math.round(frame.h * 0.46),
+      7,
+    );
+    body.x = bodyX;
+    body.top = Math.max(frame.y + Math.round(frame.h * 0.46), frame.y + frame.h - body.height);
+    // 본문 글자 위 짧은 포인트 라인 — 오른쪽 정렬 리듬
+    rects.push({ x: bodyX + bodyW - 64, y: body.top - 30, w: 64, h: 6, r: 3, fill: st.accent });
+    blocks.push(body);
+  }
+  return { blocks, rects, chips: [] };
+}
+
+/* --- 8. top-hero: 상단 35% 제목 히어로 + 하단 캡션 ----------------------- */
+
+function layoutTopHero(c: Ctx): Placed {
+  const { card, st, frame, H } = c;
+  const rects: RectShape[] = [];
+  const hasTitle = !!card.title.trim();
+  const body = card.body.trim();
+  const heroH = Math.max(200, Math.min(Math.round(H * 0.36), Math.round(frame.h * 0.68)));
+  const hero: Box = { x: frame.x, y: frame.y, w: frame.w, h: heroH };
+  const kicker = hasTitle && body && charCount(body) <= 48 && !body.includes('\n') ? body : '';
+  const captionOn = !!body && !kicker && hasTitle;
+
+  if (c.photo) {
+    rects.push({
+      x: 0,
+      y: 0,
+      w: CANVAS_W,
+      h: Math.round(frame.y + heroH + H * 0.08),
+      r: 0,
+      grad: { from: scrim(st.textColor, 0.72), to: scrim(st.textColor, 0), angle: 180 },
+    });
+    if (captionOn) {
+      rects.push({
+        x: 0,
+        y: Math.round(H * 0.7),
+        w: CANVAS_W,
+        h: H - Math.round(H * 0.7),
+        r: 0,
+        grad: { from: scrim(st.textColor, 0), to: scrim(st.textColor, 0.62), angle: 180 },
+      });
+    }
+  }
+
+  const baseTitle = isBodyCard(card) ? Math.round(st.bodySize * 1.5) : Math.round(st.titleSize * 1.08);
+  const blocks: TextBlock[] = [];
+  if (kicker) {
+    blocks.push(
+      fitText(
+        kicker,
+        Math.round(st.bodySize * 0.7),
+        bodyOpts(c, { ls: st.bodyLetterSpacing + 1.4, color: st.subColor }),
+        hero.w,
+        Math.round(hero.h * 0.22),
+        1,
+      ),
+    );
+  }
+  if (hasTitle) {
+    blocks.push(
+      fitText(card.title, baseTitle, titleOpts(c), hero.w, Math.round(hero.h * (kicker ? 0.64 : 0.84)), 3),
+    );
+  } else if (body) {
+    blocks.push(
+      fitText(body, Math.round(st.bodySize * 1.08), bodyOpts(c, { color: st.textColor }), hero.w, Math.round(hero.h * 0.84), 4),
+    );
+  }
+  const gap = Math.round(st.bodySize * 0.46);
+  const total = stackHeight(blocks, gap);
+  stackBlocks(blocks, hero.y + Math.max(0, Math.round((hero.h - total) * 0.46)), gap);
+  for (const b of blocks) b.x = hero.x;
+
+  if (captionOn) {
+    const caption = fitText(
+      body,
+      Math.round(st.bodySize * 0.74),
+      bodyOpts(c, { color: st.subColor }),
+      frame.w,
+      Math.round(frame.h * 0.24),
+      3,
+    );
+    caption.x = frame.x;
+    caption.top = frame.y + frame.h - caption.height;
+    blocks.push(caption);
+  }
+  return { blocks, rects, chips: [] };
+}
+
 function layoutPreset(
   preset: CardLayoutPreset,
   c: Ctx,
@@ -1005,9 +1170,118 @@ function layoutPreset(
       return layoutSplit(c);
     case 'big-cover':
       return layoutBigCover(c);
+    case 'top-hero':
+      return layoutTopHero(c);
+    case 'diagonal':
+      return layoutDiagonal(c);
     default:
       return { blocks: placeBlocks(c.card, c.st, c.frame, c.hlOn), rects: [], chips: [] };
   }
+}
+
+/* ---------------------------------------------------------------- 서브 태그 */
+
+/**
+ * 캡컷 자막식 서브 태그(기울인 형광펜 / 화이트 라벨) 한 개.
+ * `top` 은 태그 박스의 윗변, `x`/`align` 은 글자 정렬 기준점이다.
+ */
+function makeSubTag(
+  st: ThemeStyle,
+  text: string,
+  top: number,
+  x: number,
+  align: Align,
+): { chip: Chip; height: number } {
+  const style = st.subTagStyle ?? 'none';
+  const tilted = style === 'tilted-hl';
+  const bubble = style === 'speech-bubble';
+  const size = Math.max(22, Math.round(st.bodySize * (bubble ? 0.56 : 0.52)));
+  const padX = Math.round(size * (tilted ? 0.52 : bubble ? 0.86 : 0.7));
+  const padY = Math.round(size * (tilted ? 0.2 : bubble ? 0.42 : 0.3));
+  const tailH = bubble ? Math.round(size * 0.42) : 0;
+  const bg = bubble
+    ? { color: bubbleFill(st), radius: Math.round(size * 0.9), padX, padY, tail: { side: align === 'center' ? ('center' as const) : ('left' as const), h: tailH } }
+    : {
+        color: tilted ? st.accent : '#FFFFFF',
+        radius: tilted ? Math.round(size * 0.22) : 999,
+        padX,
+        padY,
+      };
+  return {
+    height: Math.round(size * 1.14 + padY * 2 + tailH),
+    chip: {
+      text,
+      x,
+      y: top + padY,
+      size,
+      weight: 700,
+      family: 'Pretendard',
+      align,
+      color: bubble ? bubbleText(st) : tilted ? st.accentText : '#141414',
+      bg,
+      ...(tilted ? { rotate: -4 } : {}),
+    },
+  };
+}
+
+/**
+ * 말풍선- 태그/카드 바탕색: 배경이 어두우면 흰 말풍선, 밝으면 포인트 색 말풍선.
+ * (테마 대비색 원칙 — 흰 바탕에 흰 말풍선이 되는 일을 막는다)
+ */
+function bubbleFill(st: ThemeStyle): string {
+  if (st.bgType === 'photo') return '#FFFFFF';
+  const bg = st.bgType === 'gradient' ? mix(st.gradFrom, st.gradTo, 0.5) : st.bgSolid;
+  return isLight(bg) ? st.accent : '#FFFFFF';
+}
+
+/** 말풍선 안 글자색 — 바탕이 포인트 색이면 accentText, 흰색이면 어두운 글자. */
+function bubbleText(st: ThemeStyle): string {
+  if (st.bgType === 'photo') return '#141414';
+  const bg = st.bgType === 'gradient' ? mix(st.gradFrom, st.gradTo, 0.5) : st.bgSolid;
+  return isLight(bg) ? st.accentText : '#141414';
+}
+
+/** 본문을 감싸는 말풍선 카드 — 글자 줄의 실제 폭·높이에서 계산한다. */
+function bodyBubble(block: TextBlock, st: ThemeStyle): BubbleShape | null {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const line of block.lines) {
+    for (const run of line.runs) {
+      minX = Math.min(minX, block.x + run.x);
+      maxX = Math.max(maxX, block.x + run.x + run.w);
+    }
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return null;
+  const padX = Math.round(block.size * 0.7);
+  const padY = Math.round(block.size * 0.62);
+  const tailH = Math.round(block.size * 0.6);
+  const x = Math.max(26, minX - padX);
+  const right = Math.min(CANVAS_W - 26, maxX + padX);
+  const y = Math.max(26, block.top - padY);
+  // 글자색이 밝으면 어두운 말풍선, 어두우면 흰 말풍선 — 글자가 묻히지 않게
+  const lightText = isLight(st.textColor);
+  return {
+    x,
+    y,
+    w: Math.max(120, right - x),
+    h: Math.round(block.height + padY * 2),
+    r: Math.round(Math.min(block.size * 1.15, 46)),
+    fill: lightText ? 'rgba(20,20,22,0.9)' : '#FFFFFF',
+    stroke: lightText ? 'rgba(255,255,255,0.12)' : 'rgba(20,20,20,0.08)',
+    lw: 2,
+    tail: { x: Math.max(30, Math.round(x + block.size * 0.7)), w: Math.round(block.size * 0.8), h: tailH },
+  };
+}
+
+/** 태그 문구: 사용자가 적은 값 → 워터마크 계정 → 장 역할·번호 순으로 정한다. */
+function subTagText(card: Card, doc: Doc, pageIndex: number): string {
+  const own = (card.style.subTagText ?? '').trim();
+  if (own) return own;
+  const handle = doc.watermark.on ? doc.watermark.text.trim().replace(/^@+/, '') : '';
+  if (handle) return handle;
+  if (card.role === 'cover') return 'COVER';
+  if (card.role === 'ending') return 'ENDING';
+  return String(pageIndex + 1).padStart(2, '0');
 }
 
 /* ---------------------------------------------------------------- 메인 */
@@ -1018,12 +1292,45 @@ export function layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, 
   const box = contentBox(deco, st.paddingX, H);
   const preset: CardLayoutPreset = st.layout ?? DEFAULT_LAYOUT;
   const photoSource = st.bgType === 'photo' ? st.photo : null;
+  const ctx: Ctx = { card, st, frame: box, H, hlOn: doc.useBrackets, photo: !!photoSource };
 
-  const placed = layoutPreset(
-    preset,
-    { card, st, frame: box, H, hlOn: doc.useBrackets, photo: !!photoSource },
-    pageIndex,
-  );
+  let placed = layoutPreset(preset, ctx, pageIndex);
+  const tagStyle = st.subTagStyle ?? 'none';
+  if (tagStyle !== 'none' && placed.blocks.length) {
+    const text = subTagText(card, doc, pageIndex);
+    const probe = makeSubTag(st, text, 0, 0, 'left');
+    const gap = Math.round(st.bodySize * 0.42);
+    const leftAligned = preset === 'badge-list' || preset === 'split' || preset === 'diagonal';
+    const align: Align = leftAligned ? 'left' : st.align;
+    const first = placed.blocks[0];
+    // 배지·라벨 칩도 글자처럼 자리를 차지한다 — 칩까지 보고 위쪽 여백을 판단
+    let contentTop = first.top;
+    for (const ch of placed.chips) {
+      contentTop = Math.min(contentTop, ch.y - (ch.bg?.padY ?? 0));
+    }
+    let top: number;
+    if (contentTop <= box.y + 6) {
+      // 글 덩어리가 위에 붙어 있으면 태그 자리를 먼저 비워 준다
+      const shift = probe.height + gap;
+      const inner: Box = { x: box.x, y: box.y + shift, w: box.w, h: Math.max(120, box.h - shift) };
+      placed = layoutPreset(preset, { ...ctx, frame: inner }, pageIndex);
+      top = box.y;
+    } else {
+      top = Math.max(14, contentTop - gap - probe.height);
+    }
+    const x = align === 'center' ? box.x + box.w / 2 : align === 'right' ? box.x + box.w : box.x;
+    placed.chips.push(makeSubTag(st, text, top, x, align).chip);
+  }
+
+  // 본문을 말풍선 카드로 감싸기 (캡컷 말풍선 자막 프리셋)
+  // 배지 리스트·상하 분할은 자체 판넬이 있어 말풍선을 겹치지 않게 건너뛴다.
+  const bubbles: BubbleShape[] = [...(placed.bubbles ?? [])];
+  const panelLayout = preset === 'badge-list' || preset === 'split';
+  if (st.bubbleBody && !panelLayout && card.body.trim() && placed.blocks.length) {
+    const last = placed.blocks[placed.blocks.length - 1];
+    const bubble = bodyBubble(last, st);
+    if (bubble) bubbles.push(bubble);
+  }
   const blocks = placed.blocks;
   const { rects: decoRects, ellipses } = decoShapes(deco, box, st, H);
   const rects: RectShape[] = [...decoRects, ...placed.rects];
@@ -1086,6 +1393,7 @@ export function layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, 
       : null,
     rects,
     ellipses,
+    bubbles,
     blocks,
     chips,
   };

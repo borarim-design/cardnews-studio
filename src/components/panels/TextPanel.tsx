@@ -1,10 +1,13 @@
 import { useRef } from 'react';
-import type { Card, CardLayoutPreset, CardStyle, Doc } from '../../types';
+import type { Card, CardLayoutPreset, CardStyle, Doc, SubTagStyle } from '../../types';
+import { SUB_TAG_LABEL, SUB_TAG_STYLES } from '../../types';
 import { FONTS, availableWeights, nearestWeight } from '../../fonts';
+import { CAPTION_PRESETS, captionPatch } from '../../captions';
+import type { CaptionPresetId } from '../../captions';
 import { Section, Slider, ColorField, Segmented, Toggle } from '../ui';
 import { LayoutPicker } from '../LayoutPicker';
 
-const WEIGHT_LABEL: Record<number, string> = { 400: '보통', 500: '미디엄', 700: '볼드', 800: '엑스트라' };
+const WEIGHT_LABEL: Record<number, string> = { 300: '라이트', 400: '보통', 500: '미디엄', 700: '볼드', 800: '엑스트라' };
 
 export function TextPanel({
   doc,
@@ -56,6 +59,8 @@ export function TextPanel({
     </option>
   ));
 
+  const tagStyle: SubTagStyle = st.subTagStyle ?? 'none';
+
   return (
     <>
       <LayoutPicker
@@ -66,6 +71,67 @@ export function TextPanel({
         onApplyAll={onApplyAllLayouts}
         onAutoLayout={(on) => updateDoc({ autoLayout: on })}
       />
+
+      <Section
+        title="🎬 캡컷 자막 스타일"
+        action={<span className="hint">한 번에 입히기</span>}
+      >
+        <div className="preset-grid">
+          {CAPTION_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="preset-card"
+              data-testid={`caption-preset-${p.id}`}
+              onClick={() => {
+                updateStyle(captionPatch(st, p.id as CaptionPresetId));
+                notify(`‘${p.label}’ 자막 스타일을 입혔어요`);
+              }}
+            >
+              <span className="preset-top">
+                <span className="preset-emoji" aria-hidden="true">
+                  {p.emoji}
+                </span>
+                <span className="preset-label">{p.label}</span>
+              </span>
+              <span className="preset-desc">{p.desc}</span>
+            </button>
+          ))}
+        </div>
+        <div className="field" style={{ marginTop: 12 }}>
+          <div className="field-label">
+            <span>서브 태그</span>
+            <b data-testid="subtag-current">{SUB_TAG_LABEL[tagStyle]}</b>
+          </div>
+          <div className="seg-wrap">
+            <Segmented<SubTagStyle>
+              value={tagStyle}
+              onChange={(v) => updateStyle({ subTagStyle: v })}
+              options={SUB_TAG_STYLES.map((s) => ({ value: s, label: SUB_TAG_LABEL[s] }))}
+            />
+          </div>
+        </div>
+        {tagStyle !== 'none' && (
+          <div className="field">
+            <div className="field-label">
+              <span>태그 문구</span>
+            </div>
+            <input
+              type="text"
+              data-testid="subtag-input"
+              value={st.subTagText ?? ''}
+              placeholder="비우면 워터마크 계정으로 채워집니다"
+              onChange={(e) => updateStyle({ subTagText: e.target.value })}
+            />
+          </div>
+        )}
+        <Toggle
+          label="본문을 말풍선 카드로"
+          hint="본문 글자를 둥근 말풍선 안에 담아 그립니다"
+          checked={!!st.bubbleBody}
+          onChange={(v) => updateStyle({ bubbleBody: v })}
+        />
+      </Section>
 
       <Section
         title={`${index + 1}번 장 글`}

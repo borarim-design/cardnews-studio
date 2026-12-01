@@ -2,7 +2,7 @@
 
 > 이 문서는 **카드뉴스 자동화 AI 에이전트용 기술 명세**입니다. 사람이 읽는 설명은 [`README.md`](README.md)를 보세요.
 > This document is the contract for external agents that plan, generate, render, or export card news with this repository.
-> Everything below is taken from `src/` (checked 2026-11-27, `main`), not from prose. If code and this file disagree, the code wins.
+> Everything below is taken from `src/` (checked 2026-12-01, `main`), not from prose. If code and this file disagree, the code wins.
 
 - App: https://borarim-design.github.io/cardnews-studio/
 - Repo: https://github.com/borarim-design/cardnews-studio
@@ -17,7 +17,7 @@
 3. **The fastest full pipeline:** build/serve the app over HTTP → inject a `Doc` JSON into `localStorage['cardnews-studio:v1']` → reload → read `canvas[data-testid="preview-canvas"]` or click `[data-testid="export-zip"]`.
 4. **Canonical units:** output width is always `1080` px; height is `1350` (4:5), `1080` (1:1) or `1920` (9:16). Preview and export use the *same* layout/draw functions, so they are pixel-identical.
 5. **Copy `baseStyle` (§3.6) when building a `Doc` by hand.** `themeId` alone does **not** style cards (it only selects the `deco` ornament) — every `Card.style` must be a complete `CardStyle`.
-6. **Layout presets are opt-in per card.** `style.layout` (default `'classic'`) picks one of `classic | magazine | badge-list | quote | split | big-cover` (§6.2); `recommendLayout(card, index, total)` (§5.5) chooses one from the text, and `generateCards(..., { autoLayout: true })` fills it for every card.
+6. **Layout presets are opt-in per card.** `style.layout` (default `'classic'`) picks one of `classic | magazine | badge-list | quote | split | big-cover | top-hero | diagonal` (§6.2); `recommendLayout(card, index, total)` (§5.5) chooses one from the text, and `generateCards(..., { autoLayout: true })` fills it for every card.
 
 ---
 
@@ -47,17 +47,18 @@ src/
   types.ts        all types: Role, Align, Ratio, BgType, GridPos, PhotoAdjust, CardStyle, Card,
                   Watermark, PageNumber, Doc, ThemeStyle, Deco, Theme
   themes.ts       THEMES (6 presets) + base style + getTheme() + styleFromTheme()
-  fonts.ts        FONTS (13 families), weights, nearestWeight(), cssFont(), ensureFont(s)
+  fonts.ts        FONTS (21 families), weights, nearestWeight(), cssFont(), ensureFont(s)
+  captions.ts     CAPTION_PRESETS (캡컷 자막 5종) + captionPatch(style, id)
   format.ts       parseRuns() [bracket highlight], charCount(), splitSentences(), chunkText()
   autogen.ts      generateCards(rawText, style, {autoLayout}) → Card[] (3–10 cards) + recommendLayout() + SAMPLE_TEXT
   colors.ts       parseColor/mix/withAlpha/luminance/isLight — used by layout presets and render
-  layout.ts       CANVAS_W, RATIO_H, layoutCard(), layoutPreset() 6종, measureText(), safeGuide(), content boxes
+  layout.ts       CANVAS_W, RATIO_H, layoutCard(), layoutPreset() 8종, sub tag/말풍선, measureText(), safeGuide(), content boxes
   render.ts       drawLayout(ctx, layout, scale), renderToCanvas()
   export.ts       prepareAssets(), layoutFor(), renderCardCanvas(), PNG blob, ZIP builder, downloads
   doc.ts          STORAGE_KEY, defaultDoc(), emptyCard(), applyTheme(), loadDoc(), saveDoc(), moveCard()
   images.ts       photo cache, readImageFile() (≤1600px re-encode), preloadAll()
   components/     Preview.tsx, Thumbs.tsx, ExportSheet.tsx, ui.tsx, LayoutPicker.tsx, panels/{AutoPanel,ThemePanel,TextPanel,FramePanel}.tsx
-  fonts.css       18 @font-face rules for the 13 families
+  fonts.css       31 @font-face rules for the 21 families
   assets/fonts/   subsetted woff2 + LICENSE.md
 scripts/
   check-static.mjs  static build sanity (relative paths, asset existence, woff2 count, bundle size)
@@ -65,6 +66,8 @@ scripts/
   verify-png.py     Pillow pixel checks on the E2E artifacts (incl. the six layout PNGs)
   snap.mjs          screenshot helper
   layout-gallery.mjs  theme×layout contact sheet renderer → tests/gallery/ (dev only)
+  caption-gallery.mjs 8 layouts × caption presets × new fonts → tests/gallery/ (dev only)
+  font-check.mjs    measures every family (width/ink) to prove each face really loads
 ```
 
 ---
@@ -141,6 +144,11 @@ interface CardStyle {
   paddingX: number;           // horizontal padding; used by the content box (§6.1)
   photo: PhotoAdjust | null;  // only used when bgType === 'photo'
   layout?: CardLayoutPreset;  // text placement preset (§6.2); missing → 'classic'
+  subTagStyle?: 'none' | 'tilted-hl' | 'pill-white' | 'speech-bubble'; // tag above the title (§6.2b); missing → 'none'
+  subTagText?: string;        // tag text; empty → watermark handle → role label (§6.2b)
+  shadowOffsetX?: number;     // px @1080; missing → 0
+  shadowOffsetY?: number;     // px @1080; missing → size × 0.05
+  bubbleBody?: boolean;       // draw the body text inside a speech-bubble card; missing → false
 }
 ```
 
@@ -231,6 +239,8 @@ Notes: `'frame'` exists in the `Deco` union but **no theme uses it** and `decoSh
 ```
 
 `layout` is optional in the type (old saved docs and hand-written docs may omit it); everything reads it as `style.layout ?? 'classic'`, and `loadDoc()` fills `'classic'` in.
+
+The caption keys (`subTagStyle`, `subTagText`, `shadowOffsetX`, `shadowOffsetY`, `bubbleBody`) are optional too — omit them and you get exactly the pre-caption behaviour (`subTagStyle: 'none'`, shadow offsets `0` / `size × 0.05`, no body bubble).
 
 To get a theme's full style in code (recommended over hand-editing): `styleFromTheme(themeId)` from `src/themes.ts`. In another language/runtime, take `THEMES[].style` from the table in §4.1 and merge onto `baseStyle`.
 
@@ -348,8 +358,17 @@ Style fields use the **`family`** string. `key` is only an internal identifier; 
 | `maruburi` | 마루부리 | `MaruBuri` | 400 | 정갈한 명조 계열 |
 | `gaegu` | 개구체 | `Gaegu` | 400, 700 | 꾸불꾸불 손글씨 |
 | `bagel` | 베이글팻원 | `Bagel Fat One` | 400 | 영문 포인트 |
+| `nexonlv2` | 넥슨 Lv.2 고딕 | `NEXON Lv2 Gothic` | 400, 700 | 깔끔한 게임·브랜드 고딕 |
+| `bookkgothic` | 부크크 고딕 | `Bookk Gothic` | 300, 700 | 책 본문 같은 단정한 고딕 |
+| `byeoljari` | 학교안심 별자리 | `Hakgyoansim Byeoljari` | 300, 700 | 동글동글 학교 감성 |
+| `jejumyeongjo` | 제주명조 | `Jeju Myeongjo` | 400 | 제주 감성 붓 명조 |
+| `wanjunuri` | 완주누리체 | `Wanjunuriche` | 400 | 부드러운 붓글씨 본문 |
+| `elandchoice` | 이랜드 초이스체 | `ELAND Choice` | 300, 500, 700 | 패션 브랜드 감성 고딕 |
+| `hankyoreh` | 한겨레결체 | `Hankyoreh Gyeolche` | 400 | 신문 제목 같은 결 |
+| `chosungulim` | 조선굴림체 | `Chosun Gulim` | 400 | 옛 신문 굴림 제목 |
 
-- 13 families → 18 `@font-face` rules in `src/fonts.css` (families with two weights have two faces). All are free for commercial use, subsetted to U+AC00–D7A3 + Latin + punctuation, served from the bundle (no Google Fonts request).
+- 21 families → 31 `@font-face` rules in `src/fonts.css` (one face per weight). All are free for commercial use and served from the bundle — no Google Fonts or CDN request at runtime (`toDataURL` export must not be tainted).
+- The first 13 families are subsetted woff2 (U+AC00–D7A3 + Latin + punctuation). The 8 added from 눈누 are bundled **exactly as distributed** (`woff`/`woff2`, full glyph set) because some of those terms forbid modifying the file — sources and licences in `src/assets/fonts/LICENSE.md`.
 - `nearestWeight(family, weight)` silently snaps an unsupported weight to the closest available one; `cssFont(family, weight, size)` produces the Canvas `font` string `${weight} ${size}px "${family}"`.
 - An unknown `family` is not an error: it renders with the browser's fallback font, and `ensureFont` swallows the load failure. Validate families yourself against this table.
 
@@ -436,19 +455,20 @@ DOM-free (pure string work on `title`/`body`), so it runs in Node. Signals and p
 
 | # | Condition | Layout | Sample reason |
 | --- | --- | --- | --- |
-| 1 | `role === 'cover'` or `index === 0`, `bgType === 'photo'` with `photo.src` | `magazine` | 표지에 사진을 크게 살리고 아래에 제목을 앉히는 배치예요 |
+| 1 | `role === 'cover'` or `index === 0`, `bgType === 'photo'` with `photo.src` | `top-hero` | 사진 속 피사체를 가리지 않게 제목을 위로 올리는 상단 히어로형이 좋아요 |
 | 2 | `role === 'cover'` or `index === 0`, no photo, `charCount(title) ≤ 32` | `big-cover` | 첫 장은 큰 제목으로 눈을 잡는 게 저장·클릭에 유리해요 |
 | 2b | cover with an empty title, or a title longer than 32 chars | `classic` | 표지 제목이 길어 기본 중앙형이 읽기 편해요 |
 | 3 | `role === 'ending'` or last index, body has ≥ 4 non-empty lines | `badge-list` | 마지막 장에 챙길 항목이 여러 줄이라 리스트형이 읽기 좋아요 |
 | 4 | `role === 'ending'` or last index | `quote` | 마지막 한 문장은 인용구처럼 강조하면 여운이 남아요 |
 | 5 | photo background on a body card | `magazine` | 사진 배경을 살리고 글은 아래쪽에 두는 배치예요 |
 | 6 | ≥ 2 bullet lines, ≥ 2 numbered lines, or ≥ 3 body lines all ≤ 30 chars | `badge-list` | 목록이 N줄이라 번호 배지로 정리하면 한눈에 들어와요 |
+| 6b | a title plus ≤ 2 body lines and `charCount(body) ≤ 70` | `diagonal` | 짧은 자막 한두 줄이라 제목·본문을 대각선으로 나누면 여백이 살아나요 |
 | 7 | body/title matches `vs` / `비교` / `차이` / `장단점` / `대신` / `:` / `\|` / `｜`, or `정리` / `요약` / `마무리` / `결론` / `저장해` | `split` | 비교·정리 항목이 있어 위아래로 나눠 보여주면 대비가 살아요 |
 | 8 | otherwise | `classic` | 짧은 문단 한 덩어리라 기본 중앙형이 가장 안정적이에요 |
 
 List detection regex: `^\s*(?:[-*•·▶→✓☑✔●○■]|\d{1,2}[.)]|[①-⑩]|[OX]\s)\s*` (numbering: `^\s*(?:\d{1,2}[.)]|[①-⑩])\s*`). The recommendation only reads `title`, `body`, `role`, `index`, `total` and the photo flag — it never mutates the card.
 
-`generateCards(text, style, { autoLayout: true })` applies `applyRecommendedLayouts()` to its output (the app passes `doc.autoLayout`, default `true`). `defaultDoc()` uses it, so a fresh install shows six different layouts out of the box.
+`generateCards(text, style, { autoLayout: true })` applies `applyRecommendedLayouts()` to its output (the app passes `doc.autoLayout`, default `true`). `defaultDoc()` uses it, so a fresh install shows different layouts out of the box.
 
 ---
 
@@ -492,7 +512,7 @@ layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, pageTotal: numbe
 
 ### 6.2 Layout presets (`CardLayoutPreset`, `layoutCard` dispatch)
 
-`layoutCard()` ends in `layoutPreset(preset, ctx, pageIndex)`; every preset returns text blocks plus extra rects/chips and is drawn by the same `drawLayout()`, so **preview = export holds for all six**. All presets work in all three ratios and reuse the `deco` content box (§6.1), so the `0.14 × H` bottom pad and Instagram safe areas are unchanged. `style.align` is honoured by `classic`/`magazine`/`quote`/`big-cover`; `badge-list` and `split` are left-aligned by design.
+`layoutCard()` ends in `layoutPreset(preset, ctx, pageIndex)`; every preset returns text blocks plus extra rects/chips and is drawn by the same `drawLayout()`, so **preview = export holds for all eight**. All presets work in all three ratios and reuse the `deco` content box (§6.1), so the `0.14 × H` bottom pad and Instagram safe areas are unchanged. `style.align` is honoured by `classic`/`magazine`/`quote`/`big-cover`/`top-hero`; `badge-list` and `split` are left-aligned by design, `diagonal` is left for the title and right for the body.
 
 | `layout` | geometry (content box `frame`, height `H`) | look |
 | --- | --- | --- |
@@ -502,12 +522,42 @@ layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, pageTotal: numbe
 | `quote` | text width `0.96·frame.w` (centred) or `0.94` with 40px indent (left/right) | `“` mark above the text in `style.titleFont`, `rgba(accent, .85–.9)`; with left/right align an 8px accent vertical line runs beside the text; on photos a rounded scrim panel is drawn first |
 | `split` | top block `0.42·frame.h` (full height when the card has no body), 22px gap, bottom panel fills the rest | top block = `style.accent` with `style.accentText` title; bottom panel = background mixed 7% toward black (light bg) / 10% toward white (dark bg), or a translucent veil on photos; no title → panel only, no body → accent block only |
 | `big-cover` | `frame`, title capped at `0.62·frame.h` and 3 lines | title ×1.34 of `style.titleSize` shrunk until it fits; a body of ≤ 60 chars with no newline becomes a small letter-spaced kicker above the title, longer bodies go below at `0.86 × bodySize`; a 132×12 accent bar under the title; photos get a symmetric scrim band (0.2–0.82·H) |
+| `top-hero` | hero box at `frame.y`, height `min(0.36·H, 0.68·frame.h)` | title ×1.06 of `titleSize` (body cards ×1.5 of `bodySize`) in the top band; a body of ≤ 48 chars with no newline becomes the kicker above the title, a longer body becomes a `0.74 × bodySize` caption at the bottom of `frame` (3 lines); on photos a scrim `0 → 0.72` covers the top band and, when a caption exists, `0 → 0.62` the bottom |
+| `diagonal` | title box `0.62·frame.w × 0.4·frame.h` at `frame.y`; body box `0.54·frame.w` right-aligned, bottom-anchored at `frame.y + frame.h` | title top-left (×0.88 of `titleSize`), body right-bottom at `0.94 × bodySize` with a 64×6 accent rule 30px above it; photos get a top (`0.6 → 0`) and a bottom (`0 → 0.66`) scrim, leaving the middle — the subject — clear |
 
-Titles are capped at 3 lines in `magazine`/`badge-list`/`split`/`big-cover` and 4 in `quote`, so a long cover title shrinks instead of filling the card (`fitText(..., maxLines)`).
+Titles are capped at 3 lines in `magazine`/`badge-list`/`split`/`big-cover`/`top-hero`/`diagonal` and 4 in `quote`, so a long cover title shrinks instead of filling the card (`fitText(..., maxLines)`).
 
 Sizing rules per preset: each text block is first fitted with `fitTitleSize` (shrink ×0.94 until it fits the block's height budget), then the whole stack shrinks (×0.93, floor 0.52) while it exceeds its box. `badge-list` additionally grows short content so the card does not look empty. Text always starts at `box.x` (the presets set each block's `x` explicitly — `makeBlock` returns `x: 0`).
 
 Scrims are ordinary `rects` with a new `grad` field (`RectShape.grad = { from, to, angle }`, CSS angle convention); `drawLayout` creates a `createLinearGradient` inside the rect's bbox. Presets add their rects **after** the theme's `decoShapes`, so decorations stay underneath.
+
+### 6.2b Sub tag and 캡컷 caption presets (`subTagStyle`, `src/captions.ts`)
+
+`layoutCard` draws one optional tag above the text, from `style.subTagStyle` (missing → `'none'`):
+
+| `subTagStyle` | look |
+| --- | --- |
+| `none` | nothing is drawn |
+| `tilted-hl` | 형광펜 tag: rounded box in `style.accent`, text in `style.accentText`, rotated **−4°** around the box centre (`Chip.rotate`) |
+| `pill-white` | white 999-radius capsule, text `#141414` |
+| `speech-bubble` | rounded bubble (`radius = size×0.9`) with a **tail** pointing down (`Chip.bg.tail`), fill = `style.accent` when the background is light, white otherwise; its text color is `accentText` / `#141414` so it always contrasts |
+
+Tag text resolution: `style.subTagText` → `doc.watermark.text` with leading `@` stripped → `COVER` / `ENDING` / zero-padded page index.
+Placement: the tag sits at the top of the content box when the text stack starts there (the layout is re-run with `frame.y += tagH + gap` so nothing overlaps), otherwise it sits just above the topmost text or chip (badge). Tag height = `size×1.14 + 2×padY` (+ tail for the bubble); `size = round(bodySize × 0.52)` (`× 0.56` for the bubble). Alignment follows `style.align`, forced left for `badge-list`/`split`/`diagonal`.
+
+`style.bubbleBody: true` wraps the **last** text block in a bubble card (`CardLayout.bubbles[]`): padding `0.7 × block.size` horizontally and `0.62` vertically, radius capped at 46, tail at the bottom-left. The fill follows the **text color** (light text → dark bubble, dark text → white bubble), so it narrates like a chat bubble on photos or solid backgrounds. `badge-list` and `split` skip it (they already have their own panels).
+
+`CAPTION_PRESETS` (`src/captions.ts`) is what the “🎬 캡컷 자막 스타일” buttons apply; `captionPatch(style, id)` returns only effect/color/tag fields (fonts, sizes and background are untouched), and picks light or dark text from the current background so a preset never produces white-on-white:
+
+| id | label | sets |
+| --- | --- | --- |
+| `neon-outline` | 망원동 네온 아웃라인 | `outline 13 / #111111`, lime fill `#E9FF70`, white body, `shadow 10`, `subTagStyle: 'tilted-hl'` |
+| `label-box` | 화이트 라벨 박스 | no outline, `shadow 14`, accent `#FF5C8A`, `subTagStyle: 'pill-white'` |
+| `jeju-3d` | 제주 3D 입체 타이틀 | `outline 14 / #1B2A41`, `shadowBlur 24`, `shadowOffsetX 10`, `shadowOffsetY 15` |
+| `clean` | 클린 자막 | no outline, `shadow 12`, tag off |
+| `bubble` | 말풍선 자막 | `subTagStyle: 'speech-bubble'`, `bubbleBody: true`, accent `#FFD84D`, `shadow 16` |
+
+Highlight runs never get the outline stroke (`drawBlock` skips `strokeText` for `run.hl`): the accent box already provides contrast, and an outline of the same color as `accentText` made highlighted words unreadable.
 
 ### 6.3 `drawLayout` (`src/render.ts`)
 
@@ -521,8 +571,9 @@ Draw order (after `ctx.setTransform(scale,0,0,scale,0,0)` and `clearRect`):
 1. **Background** — solid fill, or a linear gradient across the canvas diagonal extent with stops `0: from`, `0.42: from`, `0.76: mix(from,to,0.72)`, `1: to`. Angle uses the CSS convention: `dx = sin(θ)`, `dy = −cos(θ)`, so `0°` = bottom→top and `180°` = top→bottom.
 2. **Photo** (if `bgType === 'photo'` and `photo` present) — cover-fit `k = max(w/iw, h/ih) × scale/100`, centered plus `offsetX/Y` percentages, optional `ctx.filter = blur(px)`, then a black overlay at `dim/100` (clamped to 0.92). If the image is not in the cache yet, a `#E7E7E7` placeholder is painted — **preload before export** (`prepareAssets`).
 3. **Ellipses**, then **rounded rects** (`roundRect` with a manual fallback).
-4. **Text blocks** — per line, per run: highlight rect first, then `strokeText` (if outline) and `fillText`, honoring `letterSpacing` char-by-char and `shadowColor/shadowBlur/shadowOffsetY = size × 0.05`.
-5. **Chips** — optional alpha (clamped 0.05–1), optional rounded background (pill), then text.
+4. **Bubbles** (`CardLayout.bubbles[]`) — a rounded rect plus an optional triangular tail (`tailPath`) at the bottom edge, filled with the same color (body speech-bubble cards, §6.2b).
+5. **Text blocks** — per line, per run: highlight rect first, then `strokeText` (if outline **and the run is not a highlight**) and `fillText`, honoring `letterSpacing` char-by-char and `shadowColor/shadowBlur/shadowOffsetX/shadowOffsetY` (offsets default to `0` / `size × 0.05`).
+6. **Chips** — optional alpha (clamped 0.05–1), optional rounded background (pill, optional `bg.tail` triangle), optional `rotate` (°) around the box centre, then text.
 
 ### 6.4 Fonts must be loaded before drawing
 
@@ -581,6 +632,9 @@ Because the whole document is a JSON blob in `localStorage`, an agent can drive 
 | `[data-testid="layout-{preset}"]` | buttons (text tab) | one per `CardLayoutPreset`; `data-active="true"` = current card's layout, `data-recommend="true"` = recommendation for the current card |
 | `[data-testid="layout-apply-current"]`, `layout-apply-all` | buttons | apply the recommendation to the current card / to every card |
 | `[data-testid="layout-reason"]`, `layout-current` | text | one-line recommendation reason / current preset label |
+| `[data-testid="caption-preset-{id}"]` | buttons (text tab) | one per caption preset: `neon-outline` `label-box` `jeju-3d` `clean` `bubble` (§6.2b) |
+| `[data-testid="subtag-current"]` | text | current sub tag style label (없음/형광펜 태그/라벨 박스/말풍선) |
+| `[data-testid="subtag-input"]` | `<input type="text">` | tag text; only rendered while `subTagStyle !== 'none'` |
 | `[data-testid="title-input"]`, `body-input` | textareas | current card's title/body (newlines and `[ ]` are literal input) |
 | `[data-testid="title-font"]`, `body-font` | `<select>` | option value = font **family** |
 | `[data-testid="photo-input"]` | hidden `<input type="file">` | usable with Playwright `setInputFiles` |
@@ -710,12 +764,14 @@ npm run preview      # serve dist/ at http://localhost:4180
 npm run check:static # node scripts/check-static.mjs — reads dist/, so build first
 npm run e2e          # node scripts/e2e.mjs — serves dist/ on 127.0.0.1:4180 and drives Chromium
 python3 scripts/verify-png.py  # Pillow checks on tests/artifacts/ produced by e2e
-CHROME_PATH=<chromium> node scripts/layout-gallery.mjs  # 눈으로 보는 용도: 테마 6종 × 레이아웃 6종 → tests/gallery/
+CHROME_PATH=<chromium> node scripts/layout-gallery.mjs  # 눈으로 보는 용도: 테마 6종 × 레이아웃 8종 → tests/gallery/
+CHROME_PATH=<chromium> node scripts/caption-gallery.mjs   # 레이아웃 8종 + 자막 프리셋 5종 + 신규 폰트 8종 → tests/gallery/
+CHROME_PATH=<chromium> node scripts/font-check.mjs        # 패밀리별 폭·잉크 측정(폰트가 실제로 걸렸는지)
 ```
 
-- `check:static` asserts: no absolute asset refs in `dist/index.html`, referenced files exist, `type="module"` present, CSS `url()` refs are relative and exist, ≥ 8 `woff2` files (currently 13 families → 18 faces, subset per family), and reports bundle size.
-- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors, the six layout buttons, per-card recommendation + apply, apply-to-all (verified through `localStorage`), and writes `layout-{preset}.png` from a fixed test doc.
-- `verify-png.py` re-checks the artifacts: 1080×1350 resolution, preview canvas == exported PNG pixel-for-pixel, ZIP contains all cards, blank lines are not highlighted, and the six layout renders are pairwise different with preset-specific pixel evidence (split accent block, empty magazine top, badge pill, bigger big-cover title, narrower centred quote text).
+- `check:static` asserts: no absolute asset refs in `dist/index.html`, referenced files exist, `type="module"` present, CSS `url()` refs are relative and exist, ≥ 8 `woff2` files (currently 21 families → 25 woff2 + 6 woff faces), and reports bundle size.
+- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors, the eight layout buttons, per-card recommendation + apply, apply-to-all (verified through `localStorage`), and writes `layout-{preset}.png` from a fixed test doc. The caption block then applies all five presets one by one, reads the stored `style` back (outline width, shadow blur/offset, `subTagStyle`, `bubbleBody`, `subTagText`), proves the canvas changed, and writes `caption-neon.png`, `caption-bubble.png`, `preview-caption.png`, `export-caption.png`.
+- `verify-png.py` re-checks the artifacts: 1080×1350 resolution, preview canvas == exported PNG pixel-for-pixel, ZIP contains all cards, blank lines are not highlighted, and the eight layout renders are pairwise different with preset-specific pixel evidence (split accent block, empty magazine top, badge pill, bigger big-cover title, narrower centred quote text, top-heavy `top-hero`, `diagonal` ink top-left + bottom-right with an empty bottom-left), plus the caption presets (lime tilted tag band with a measurable slope, thick black title outline, white speech bubble + tail, dark body bubble).
 
 Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Documentation-only changes on `main` do not need a redeploy.**
 
@@ -723,7 +779,7 @@ Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Do
 
 ## 9. Invariants and gotchas
 
-- **Preview = export.** One `CardLayout` producer and one drawer; do not fork them. Any new visual feature must go through `layoutCard` + `drawLayout`, otherwise the pixel-equality test breaks. The six layout presets all obey this: they only produce `blocks`/`rects`/`chips`.
+- **Preview = export.** One `CardLayout` producer and one drawer; do not fork them. Any new visual feature must go through `layoutCard` + `drawLayout`, otherwise the pixel-equality test breaks. All eight layout presets obey this: they only produce `blocks`/`rects`/`bubbles`/`chips`.
 - **Preset text blocks must set `x`.** `makeBlock()` returns `x: 0`; `classic` sets it in `placeBlocks()`, the other presets must assign `b.x = box.x` (or the panel/centre offset) themselves, or the text drifts to the left edge.
 - **New presets need a `CardLayoutPreset` entry in three places**: `types.ts` (`CARD_LAYOUTS`), `layout.ts` (`LAYOUT_PRESET_LABEL` + `layoutPreset()`), and a thumbnail rule in `styles.css` (`.lp-<preset>`) for the picker.
 - **`themeId` is not styling.** `layoutCard` uses `card.style` for everything and takes only `deco` from `getTheme(doc.themeId)`. Half-filled `CardStyle` objects render as garbage (NaN geometry). Always start from `styleFromTheme()` / `baseStyle`.
