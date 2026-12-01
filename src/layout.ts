@@ -600,8 +600,9 @@ function fitText(
   o: Omit<BlockOpts, 'size' | 'maxW'>,
   maxW: number,
   maxHeight: number,
+  maxLines = 60,
 ): TextBlock {
-  const fit = fitTitleSize(raw, size, maxW, 60, maxHeight, o);
+  const fit = fitTitleSize(raw, size, maxW, maxLines, maxHeight, o);
   return makeBlock(raw, fit, o, maxW);
 }
 
@@ -677,7 +678,7 @@ function layoutMagazine(c: Ctx): Placed {
   const build = (k: number) => {
     const blocks: TextBlock[] = [];
     if (card.title.trim()) {
-      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c), box.w, Math.round(box.h * 0.55)));
+      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c), box.w, Math.round(box.h * 0.55), 3));
     }
     if (card.body.trim()) {
       blocks.push(
@@ -730,7 +731,7 @@ function layoutBadgeList(c: Ctx, index: number): Placed {
   const build = (k: number) => {
     const blocks: TextBlock[] = [];
     if (card.title.trim()) {
-      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c, { align: 'left' }), box.w, Math.round((box.h - badgeH) * 0.45)));
+      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c, { align: 'left' }), box.w, Math.round((box.h - badgeH) * 0.45), 3));
     }
     if (card.body.trim()) {
       blocks.push(
@@ -802,7 +803,7 @@ function layoutQuote(c: Ctx): Placed {
     const blocks: TextBlock[] = [];
     if (card.title.trim()) {
       blocks.push(
-        fitText(card.title, Math.round(baseTitle * k), titleOpts(c, { align: st.align }), textW, Math.round(box.h * 0.42)),
+        fitText(card.title, Math.round(baseTitle * k), titleOpts(c, { align: st.align }), textW, Math.round(box.h * 0.42), 4),
       );
     }
     if (card.body.trim()) {
@@ -894,6 +895,7 @@ function layoutSplit(c: Ctx): Placed {
       titleOpts(c, { align: 'left', color: st.accentText, stroke: null, shadow: null }),
       titleW,
       topRect.h - 48,
+      3,
     );
     titleBlock.x = topRect.x + innerX;
     blocks.push(titleBlock);
@@ -960,7 +962,7 @@ function layoutBigCover(c: Ctx): Placed {
       );
     }
     if (card.title.trim()) {
-      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c), box.w, Math.round(box.h * 0.68)));
+      blocks.push(fitText(card.title, Math.round(baseTitle * k), titleOpts(c), box.w, Math.round(box.h * 0.62), 3));
     }
     if (body && !bodyShort) {
       blocks.push(

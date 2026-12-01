@@ -74,6 +74,13 @@ async function main() {
     }
   }
 
+  // 긴 제목이 빅타이틀·매거진에서 몇 줄로 줄어드는지
+  await page.fill('[data-testid="title-input"]', '요즘 카드뉴스 만들 때 제일 많이 쓰는 무료 폰트 5가지 뽑아봤어요.');
+  for (const layout of ['big-cover', 'magazine', 'split']) {
+    await page.click(`[data-testid="layout-${layout}"]`);
+    await capture(page, `longtitle-${layout}`);
+  }
+
   // 사진 배경 위 매거진·빅커버·인용구
   await page.click('[data-testid="tab-design"]');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.seg button', { hasText: '사진' }).first().click()]);
