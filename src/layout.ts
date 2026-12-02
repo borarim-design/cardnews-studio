@@ -1381,8 +1381,8 @@ export function bubbleMetrics(kind: BubbleShapeKind, size: number): BubbleMetric
         padX: Math.round(size * 0.96),
         padY: Math.round(size * 0.56),
         radius: Math.round(size * 0.6),
-        tailBase: Math.round(size * 0.86),
-        tailLen: Math.round(size * 0.56),
+        tailBase: Math.round(size * 0.76),
+        tailLen: Math.round(size * 0.92),
         bleed: Math.round(size * 0.06),
       };
     case 'cloud':
@@ -1409,8 +1409,8 @@ export function bubbleMetrics(kind: BubbleShapeKind, size: number): BubbleMetric
         padX: Math.round(size * 0.94),
         padY: Math.round(size * 0.58),
         radius: Math.round(size * 1.2),
-        tailBase: Math.round(size * 1.0),
-        tailLen: Math.round(size * 0.7),
+        tailBase: Math.round(size * 0.92),
+        tailLen: Math.round(size * 0.8),
         bleed: 0,
       };
   }

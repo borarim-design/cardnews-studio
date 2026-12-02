@@ -123,22 +123,33 @@ function bubbleBodyPath(f: BubbleFrame, radius: number, tail: 'soft' | 'blade' |
   const p = new Path2D();
   const { x, y, w, h } = f;
   const b = y + h;
-  const r = Math.max(0, Math.min(radius, h / 2, w / 2));
-  const t0 = x + f.tb;
-  const t1 = t0 + f.tw;
+  const tw = Math.min(f.tw, w * 0.62);
+  let r = Math.max(0, Math.min(radius, h / 2, w / 2));
+  let t0 = x + f.tb;
+  if (f.tail && tail !== 'none') {
+    // 꼬리 밑변이 코너 곡선에 걸치면 되돌아가는 구간이 생겨 테두리가 겹쳐 보인다.
+    // 둥글이를 줄여 **평평한 변**을 확보하고 그 안에 밑변을 둡다.
+    r = Math.min(r, Math.max(6, (w - tw) / 2));
+    const flat0 = x + r;
+    const flat1 = x + w - r;
+    t0 = clampNum(t0, flat0, Math.max(flat0, flat1 - tw));
+  }
+  const t1 = t0 + tw;
   const len = f.len;
+  // 원호 대신 3차 베지어 모서리 — 꼬리와 만나는 지점에서 접선이 짧아도 모양이 깨지지 않는다
+  const k = r * 0.5523;
 
   p.moveTo(x + r, y);
   p.lineTo(x + w - r, y);
-  if (r > 0) p.arcTo(x + w, y, x + w, y + r, r);
+  if (r > 0) p.bezierCurveTo(x + w - r + k, y, x + w, y + r - k, x + w, y + r);
   p.lineTo(x + w, b - r);
-  if (r > 0) p.arcTo(x + w, b, x + w - r, b, r);
+  if (r > 0) p.bezierCurveTo(x + w, b - r + k, x + w - r + k, b, x + w - r, b);
   if (f.tail && tail !== 'none') {
     p.lineTo(Math.min(x + w - r, t1), b);
     if (tail === 'soft') {
       // iMessage·카톡 꼬리 — 오른쪽에서 시작해 왼쪽 아래로 부드럽게 빠져나간다
       p.bezierCurveTo(t1 - f.tw * 0.1, b + len * 0.44, t0 + f.tw * 0.5, b + len * 0.9, t0 + f.tw * 0.04, b + len);
-      p.bezierCurveTo(t0 + f.tw * 0.2, b + len * 0.62, t0 + f.tw * 0.3, b + len * 0.32, t0, b);
+      p.bezierCurveTo(t0 + f.tw * 0.18, b + len * 0.6, t0 + f.tw * 0.3, b + len * 0.3, t0, b);
     } else {
       // 예능·웹툰 칼날 꼬리 — 왼쪽으로 살짝 눕는다
       p.quadraticCurveTo(t1 - f.tw * 0.24, b + len * 0.6, t0 - f.tw * 0.08, b + len);
@@ -147,9 +158,9 @@ function bubbleBodyPath(f: BubbleFrame, radius: number, tail: 'soft' | 'blade' |
   } else {
     p.lineTo(x + r, b);
   }
-  if (r > 0) p.arcTo(x, b, x, b - r, r);
+  if (r > 0) p.bezierCurveTo(x + r - k, b, x, b - r + k, x, b - r);
   p.lineTo(x, y + r);
-  if (r > 0) p.arcTo(x, y, x + r, y, r);
+  if (r > 0) p.bezierCurveTo(x, y + r - k, x + r - k, y, x + r, y);
   p.closePath();
   return p;
 }
