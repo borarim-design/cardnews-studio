@@ -33,6 +33,9 @@ export const FONTS: FontDef[] = [
   { key: 'elandchoice', label: '이랜드 초이스체', family: 'ELAND Choice', weights: [300, 500, 700], note: '패션 브랜드 감성 고딕' },
   { key: 'hankyoreh', label: '한겨레결체', family: 'Hankyoreh Gyeolche', weights: [400], note: '신문 제목 같은 결' },
   { key: 'chosungulim', label: '조선굴림체', family: 'Chosun Gulim', weights: [400], note: '옛 신문 굴림 제목' },
+  { key: 'neunjo', label: '느좋체', family: 'Neunjo', weights: [400, 700], note: '요즘 느낌 좋은 장체 제목' },
+  { key: 'elice', label: '엘리스 DX널리체', family: 'Elice DX Neolli', weights: [300, 500, 700], note: '간결한 정보형 고딕' },
+  { key: 'kimjd2', label: '김정대2벌체', family: 'KimJeongDae 2 Beol', weights: [400], note: '탈네모 실험적 제목' },
 ];
 
 export const DEFAULT_FAMILY = 'Pretendard';

@@ -8,7 +8,16 @@ import { isLight } from './colors';
  * 글자색은 지금 배경이 밝은지 어두운지 보고 골라서, 흰 배경에 흰 글씨가 되는 일을 막는다.
  */
 
-export type CaptionPresetId = 'neon-outline' | 'label-box' | 'jeju-3d' | 'clean' | 'bubble';
+export type CaptionPresetId =
+  | 'neon-outline'
+  | 'label-box'
+  | 'jeju-3d'
+  | 'clean'
+  | 'bubble'
+  | 'neon-purple'
+  | 'hollow-3d'
+  | 'tilt-pop'
+  | 'glow-soft';
 
 export interface CaptionPreset {
   id: CaptionPresetId;
@@ -48,6 +57,30 @@ export const CAPTION_PRESETS: CaptionPreset[] = [
     label: '말풍선 자막',
     desc: '꼬리 달린 말풍선 태그 + 본문은 말풍선 카드로',
   },
+  {
+    id: 'neon-purple',
+    emoji: '🟣',
+    label: '보라 네온 아웃라인',
+    desc: '레시피 01 — 보라 글자 + 두꺼운 검정 외곽선, 초록 형광펜 태그',
+  },
+  {
+    id: 'hollow-3d',
+    emoji: '🫧',
+    label: '제주 빈속 3D',
+    desc: '레시피 02 — 속을 비운 글자에 흰 외곽선, 사진 위에서 시원하게',
+  },
+  {
+    id: 'tilt-pop',
+    emoji: '🌀',
+    label: '기울인 팝 자막',
+    desc: '레시피 03·04 — 글자를 비스듬히 돌리고 외곽선으로 띄우기',
+  },
+  {
+    id: 'glow-soft',
+    emoji: '✨',
+    label: '네온 글로우',
+    desc: '레시피 05 — 외곽선 없이 번지는 빛그림자만',
+  },
 ];
 
 export function captionPreset(id: CaptionPresetId): CaptionPreset {
@@ -80,6 +113,8 @@ export function captionPatch(st: CardStyle, id: CaptionPresetId): Partial<CardSt
         accent: '#DBFE59',
         accentText: '#141414',
         subTagStyle: 'tilted-hl',
+        titleRotate: 0,
+        hollow: false,
       };
     case 'label-box':
       return {
@@ -94,6 +129,8 @@ export function captionPatch(st: CardStyle, id: CaptionPresetId): Partial<CardSt
         accent: '#FF5C8A',
         accentText: '#FFFFFF',
         subTagStyle: 'pill-white',
+        titleRotate: 0,
+        hollow: false,
       };
     case 'jeju-3d':
       return {
@@ -110,6 +147,8 @@ export function captionPatch(st: CardStyle, id: CaptionPresetId): Partial<CardSt
         accent: '#FFB876',
         accentText: '#3A2410',
         subTagStyle: 'none',
+        titleRotate: 0,
+        hollow: false,
       };
     case 'clean':
       return {
@@ -122,6 +161,8 @@ export function captionPatch(st: CardStyle, id: CaptionPresetId): Partial<CardSt
         textColor: light ? '#141414' : '#FFFFFF',
         subColor: light ? '#4A4A4A' : '#F0F0F0',
         subTagStyle: 'none',
+        titleRotate: 0,
+        hollow: false,
       };
     case 'bubble':
       return {
@@ -137,6 +178,76 @@ export function captionPatch(st: CardStyle, id: CaptionPresetId): Partial<CardSt
         accentText: '#1A1A1A',
         subTagStyle: 'speech-bubble',
         bubbleBody: true,
+        titleRotate: 0,
+        hollow: false,
+      };
+    case 'neon-purple':
+      return {
+        outline: true,
+        outlineColor: '#111111',
+        outlineWidth: 15,
+        shadow: true,
+        shadowColor: '#00000055',
+        shadowBlur: 6,
+        shadowOffsetX: 0,
+        shadowOffsetY: 4,
+        textColor: '#D7A8FF',
+        subColor: '#FFFFFF',
+        accent: '#C9F04B',
+        accentText: '#141414',
+        subTagStyle: 'tilted-hl',
+        titleRotate: 0,
+        hollow: false,
+      };
+    case 'hollow-3d':
+      return {
+        outline: true,
+        outlineColor: '#FFFFFF',
+        outlineWidth: 12,
+        shadow: true,
+        shadowColor: '#1B2A41AA',
+        shadowBlur: 18,
+        shadowOffsetX: 6,
+        shadowOffsetY: 10,
+        hollow: true,
+        textColor: '#FFFFFF',
+        subColor: '#FFF6E4',
+        accent: '#8FD3FF',
+        accentText: '#0E2438',
+        subTagStyle: 'none',
+        titleRotate: 0,
+      };
+    case 'tilt-pop':
+      return {
+        outline: true,
+        outlineColor: '#111111',
+        outlineWidth: 12,
+        shadow: true,
+        shadowColor: '#00000066',
+        shadowBlur: 4,
+        shadowOffsetX: 8,
+        shadowOffsetY: 9,
+        hollow: false,
+        textColor: '#B6F06A',
+        subColor: '#FFFFFF',
+        accent: '#FF7AD1',
+        accentText: '#1A1A1A',
+        subTagStyle: 'none',
+        titleRotate: -8,
+      };
+    case 'glow-soft':
+      return {
+        outline: false,
+        shadow: true,
+        shadowColor: light ? '#00000059' : '#FFFFFFAA',
+        shadowBlur: 28,
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+        hollow: false,
+        titleRotate: 0,
+        textColor: light ? '#141414' : '#FFFFFF',
+        subColor: light ? '#4A4A4A' : '#F4F4F4',
+        subTagStyle: 'none',
       };
     default:
       return {};

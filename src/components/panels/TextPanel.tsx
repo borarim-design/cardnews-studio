@@ -112,18 +112,32 @@ export function TextPanel({
           </div>
         </div>
         {tagStyle !== 'none' && (
-          <div className="field">
-            <div className="field-label">
-              <span>태그 문구</span>
+          <>
+            <div className="field">
+              <div className="field-label">
+                <span>태그 문구</span>
+              </div>
+              <input
+                type="text"
+                data-testid="subtag-input"
+                value={st.subTagText ?? ''}
+                placeholder="비우면 워터마크 계정으로 채워집니다"
+                onChange={(e) => updateStyle({ subTagText: e.target.value })}
+              />
             </div>
-            <input
-              type="text"
-              data-testid="subtag-input"
-              value={st.subTagText ?? ''}
-              placeholder="비우면 워터마크 계정으로 채워집니다"
-              onChange={(e) => updateStyle({ subTagText: e.target.value })}
-            />
-          </div>
+            <div className="field">
+              <div className="field-label">
+                <span>태그 글꼴</span>
+              </div>
+              <select
+                data-testid="subtag-font"
+                value={st.subTagFont ?? 'Pretendard'}
+                onChange={(e) => updateStyle({ subTagFont: e.target.value })}
+              >
+                {fontOptions}
+              </select>
+            </div>
+          </>
         )}
         <Toggle
           label="본문을 말풍선 카드로"
@@ -286,6 +300,20 @@ export function TextPanel({
       </Section>
 
       <Section title="효과">
+        <Slider
+          label="제목 기울기"
+          value={st.titleRotate ?? 0}
+          min={-15}
+          max={15}
+          suffix="°"
+          onChange={(v) => updateStyle({ titleRotate: v })}
+        />
+        <Toggle
+          label="속이 빈 글자(외곽선만)"
+          hint="글자 채우기 없이 외곽선만 그립니다 — 제주 레시피 스타일"
+          checked={!!st.hollow}
+          onChange={(v) => updateStyle({ hollow: v })}
+        />
         <Toggle label="외곽선" checked={st.outline} onChange={(v) => updateStyle({ outline: v })} />
         {st.outline && (
           <>

@@ -43,6 +43,78 @@ export const SUB_TAG_LABEL: Record<SubTagStyle, string> = {
   'speech-bubble': '말풍선',
 };
 
+/* ---------------------------------------------------------------- 말풍선 스티커 */
+
+/** 말풍선 스티커 색 프리셋 */
+export type BubbleStyle = 'white' | 'yellow' | 'pink' | 'lime' | 'black' | 'sky' | 'coral';
+export const BUBBLE_STYLES: BubbleStyle[] = ['white', 'yellow', 'pink', 'lime', 'black', 'sky', 'coral'];
+export const BUBBLE_STYLE_LABEL: Record<BubbleStyle, string> = {
+  white: '화이트',
+  yellow: '옐로우',
+  pink: '핑크',
+  lime: '라임',
+  black: '블랙',
+  sky: '스카이',
+  coral: '코랄',
+};
+
+/** 말풍선 꼬리 방향 — 꼬리는 몸통 바깥으로 튀어나온다. */
+export type BubbleTail =
+  | 'none'
+  | 'bottom'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'top'
+  | 'top-left'
+  | 'top-right'
+  | 'left'
+  | 'right';
+export const BUBBLE_TAILS: BubbleTail[] = [
+  'none',
+  'bottom',
+  'bottom-left',
+  'bottom-right',
+  'top',
+  'top-left',
+  'top-right',
+  'left',
+  'right',
+];
+export const BUBBLE_TAIL_LABEL: Record<BubbleTail, string> = {
+  none: '없음',
+  bottom: '아래',
+  'bottom-left': '아래 왼쪽',
+  'bottom-right': '아래 오른쪽',
+  top: '위',
+  'top-left': '위 왼쪽',
+  'top-right': '위 오른쪽',
+  left: '왼쪽',
+  right: '오른쪽',
+};
+
+/**
+ * 카드 위에 얹는 말풍선 스티커 한 개.
+ * 좌표는 캔버스 대비 **말풍선 중심의 비율(%)** 이라 비율(4:5·1:1·9:16)을 바꿔도 같은 자리에 남는다.
+ */
+export interface BubbleSticker {
+  id: string;
+  text: string;
+  /** 말풍선 중심 x — 캔버스 폭 대비 % (0~100) */
+  x: number;
+  /** 말풍선 중심 y — 캔버스 높이 대비 % (0~100) */
+  y: number;
+  /** 글자 크기 px @1080 (18~96) */
+  size: number;
+  style: BubbleStyle;
+  tail: BubbleTail;
+  /** 기울기 도(°) — 시계방향 양수, -24~24 */
+  rotate: number;
+  /** 글자 굵기 — 없으면 700 */
+  weight?: number;
+  /** 글자 폰트 family — 없으면 'Pretendard' */
+  font?: string;
+}
+
 export type GridPos =
   | 'top-left'
   | 'top-center'
@@ -109,6 +181,12 @@ export interface CardStyle {
   shadowOffsetY?: number;
   /** 본문 글자를 말풍선 카드로 감싸 그린다. 없으면 false. */
   bubbleBody?: boolean;
+  /** 제목 기울기(도). 없으면 0. (캡컷 레시피 03·04 같은 비스듬한 제목) */
+  titleRotate?: number;
+  /** 글자를 채우지 않고 외곽선만 그린다(속이 빈 글자). 없으면 false. */
+  hollow?: boolean;
+  /** 서브 태그 글꼴 family. 없으면 'Pretendard'. */
+  subTagFont?: string;
 }
 
 export interface Card {
@@ -117,6 +195,8 @@ export interface Card {
   title: string;
   body: string;
   style: CardStyle;
+  /** 카드 위에 얹는 말풍선 스티커들 — 없으면(옛 저장본) 스티커 없음 */
+  stickers?: BubbleSticker[];
 }
 
 export interface Watermark {

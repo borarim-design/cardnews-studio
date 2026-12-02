@@ -1,4 +1,4 @@
-import type { BubbleShape, CardLayout, Chip, RectShape, TextBlock } from './layout';
+import type { BubbleShape, CardLayout, Chip, RectShape, StickerDraw, TextBlock } from './layout';
 import { measureText } from './layout';
 import { cssFont } from './fonts';
 import { getImage } from './images';
@@ -52,12 +52,31 @@ function fillRectShape(ctx: Ctx, s: RectShape) {
   ctx.restore();
 }
 
-/** 말풍선 꼬리 — 둥근 사각형 아래에 붙는 삼각형 */
-function tailPath(ctx: Ctx, x: number, w: number, baseY: number, h: number) {
+/** 말풍선 꼬리 — 몸통 사방으로 튀어나오는 삼각형 */
+function tailPath(ctx: Ctx, s: BubbleShape, t: NonNullable<BubbleShape['tail']>) {
+  const side = t.side ?? 'bottom';
   ctx.beginPath();
-  ctx.moveTo(x, baseY - 2);
-  ctx.lineTo(x + w, baseY - 2);
-  ctx.lineTo(x + w * 0.28, baseY + h);
+  if (side === 'bottom') {
+    const x = s.x + t.x;
+    ctx.moveTo(x, s.y + s.h - 2);
+    ctx.lineTo(x + t.w, s.y + s.h - 2);
+    ctx.lineTo(x + t.w * 0.28, s.y + s.h + t.h);
+  } else if (side === 'top') {
+    const x = s.x + t.x;
+    ctx.moveTo(x, s.y + 2);
+    ctx.lineTo(x + t.w, s.y + 2);
+    ctx.lineTo(x + t.w * 0.7, s.y - t.h);
+  } else if (side === 'left') {
+    const y = s.y + t.x;
+    ctx.moveTo(s.x + 2, y);
+    ctx.lineTo(s.x + 2, y + t.h);
+    ctx.lineTo(s.x - t.w, y + t.h * 0.68);
+  } else {
+    const y = s.y + t.x;
+    ctx.moveTo(s.x + s.w - 2, y);
+    ctx.lineTo(s.x + s.w - 2, y + t.h);
+    ctx.lineTo(s.x + s.w + t.w, y + t.h * 0.32);
+  }
   ctx.closePath();
 }
 
@@ -66,7 +85,7 @@ function fillBubbleShape(ctx: Ctx, s: BubbleShape) {
   if (s.tail && s.fill) {
     ctx.save();
     ctx.fillStyle = s.fill;
-    tailPath(ctx, s.tail.x, s.tail.w, s.y + s.h, s.tail.h);
+    tailPath(ctx, s, s.tail);
     ctx.fill();
     if (s.stroke) {
       ctx.strokeStyle = s.stroke;
@@ -127,6 +146,16 @@ function drawBlock(ctx: Ctx, block: TextBlock, accent: string, accentText: strin
   const baselineOffset = block.size * 0.79;
   const padX = block.size * 0.14;
 
+  ctx.save();
+  // 블록 전체 기울기(캡컷 레시피 03·04) — 덩어리 중심을 축으로 돌린다
+  if (block.rotate) {
+    const rcx = block.x + block.maxW / 2;
+    const rcy = block.top + block.height / 2;
+    ctx.translate(rcx, rcy);
+    ctx.rotate((block.rotate * Math.PI) / 180);
+    ctx.translate(-rcx, -rcy);
+  }
+
   for (const line of block.lines) {
     if (line.blank) continue;
     const baseline = block.top + line.y + (line.h - block.size) / 2 + baselineOffset;
@@ -152,6 +181,8 @@ function drawBlock(ctx: Ctx, block: TextBlock, accent: string, accentText: strin
       const color = run.hl ? accentText : block.color;
       // 형광펜으로 칠한 구간은 바탕이 이미 있으니 외곽선을 그리지 않는다(글자가 묻히는 걸 막음)
       const strokeOn = block.stroke && !run.hl;
+      // 속이 빈 글자: 외곽선만 그리고 채우기는 건너뛴다(외곽선이 없으면 그냥 채운다)
+      const fillOn = !block.hollow || !block.stroke || run.hl;
       if (strokeOn) {
         ctx.strokeStyle = block.stroke!.color;
         ctx.lineWidth = block.stroke!.width;
@@ -160,20 +191,25 @@ function drawBlock(ctx: Ctx, block: TextBlock, accent: string, accentText: strin
       }
       if (Math.abs(block.ls) < 0.01) {
         if (strokeOn) ctx.strokeText(run.text, block.x + run.x, baseline);
-        ctx.fillStyle = color;
-        ctx.fillText(run.text, block.x + run.x, baseline);
+        if (fillOn) {
+          ctx.fillStyle = color;
+          ctx.fillText(run.text, block.x + run.x, baseline);
+        }
       } else {
         let x = block.x + run.x;
         for (const ch of run.text) {
           if (strokeOn) ctx.strokeText(ch, x, baseline);
-          ctx.fillStyle = color;
-          ctx.fillText(ch, x, baseline);
+          if (fillOn) {
+            ctx.fillStyle = color;
+            ctx.fillText(ch, x, baseline);
+          }
           x += measureText(ch, font, 0) + block.ls;
         }
       }
       ctx.restore();
     }
   }
+  ctx.restore();
 }
 
 function drawChip(ctx: Ctx, chip: Chip) {
@@ -202,7 +238,11 @@ function drawChip(ctx: Ctx, chip: Chip) {
     ctx.fill();
     if (bg.tail) {
       const tx = bg.tail.side === 'left' ? bx + bw * 0.16 : bg.tail.side === 'right' ? bx + bw * 0.68 : bx + bw / 2 - bw * 0.09;
-      tailPath(ctx, tx, bw * 0.18 + 6, by + bh, bg.tail.h);
+      ctx.beginPath();
+      ctx.moveTo(tx, by + bh - 2);
+      ctx.lineTo(tx + bw * 0.18 + 6, by + bh - 2);
+      ctx.lineTo(tx + (bw * 0.18 + 6) * 0.28, by + bh + bg.tail.h);
+      ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
@@ -214,6 +254,18 @@ function drawChip(ctx: Ctx, chip: Chip) {
   ctx.textAlign = chip.align === 'center' ? 'center' : chip.align === 'right' ? 'right' : 'left';
   ctx.fillText(chip.text, chip.x, top + chip.size * 0.82);
   ctx.restore();
+  ctx.restore();
+}
+
+function drawSticker(ctx: Ctx, s: StickerDraw, accent: string, accentText: string) {
+  ctx.save();
+  if (s.rotate) {
+    ctx.translate(s.cx, s.cy);
+    ctx.rotate((s.rotate * Math.PI) / 180);
+    ctx.translate(-s.cx, -s.cy);
+  }
+  fillBubbleShape(ctx, s.bubble);
+  drawBlock(ctx, s.text, accent, accentText);
   ctx.restore();
 }
 
@@ -235,6 +287,8 @@ export function drawLayout(ctx: Ctx, lay: CardLayout, scale = 1) {
   for (const b of lay.bubbles) fillBubbleShape(ctx, b);
   for (const b of lay.blocks) drawBlock(ctx, b, lay.accent, lay.accentText);
   for (const c of lay.chips) drawChip(ctx, c);
+  // 말풍선 스티커는 맨 위 — 붙인 스티커처럼 글자·장식을 덮는다
+  for (const s of lay.stickers ?? []) drawSticker(ctx, s, lay.accent, lay.accentText);
   ctx.restore();
 }
 

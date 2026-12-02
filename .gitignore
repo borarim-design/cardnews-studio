@@ -6,3 +6,4 @@ tests/gallery
 *.local
 .vite
 tests/live
+__pycache__/

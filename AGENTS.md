@@ -47,18 +47,18 @@ src/
   types.ts        all types: Role, Align, Ratio, BgType, GridPos, PhotoAdjust, CardStyle, Card,
                   Watermark, PageNumber, Doc, ThemeStyle, Deco, Theme
   themes.ts       THEMES (6 presets) + base style + getTheme() + styleFromTheme()
-  fonts.ts        FONTS (21 families), weights, nearestWeight(), cssFont(), ensureFont(s)
-  captions.ts     CAPTION_PRESETS (캡컷 자막 5종) + captionPatch(style, id)
+  fonts.ts        FONTS (24 families), weights, nearestWeight(), cssFont(), ensureFont(s)
+  captions.ts     CAPTION_PRESETS (캡컷 자막 9종) + captionPatch(style, id)
   format.ts       parseRuns() [bracket highlight], charCount(), splitSentences(), chunkText()
   autogen.ts      generateCards(rawText, style, {autoLayout}) → Card[] (3–10 cards) + recommendLayout() + SAMPLE_TEXT
   colors.ts       parseColor/mix/withAlpha/luminance/isLight — used by layout presets and render
-  layout.ts       CANVAS_W, RATIO_H, layoutCard(), layoutPreset() 8종, sub tag/말풍선, measureText(), safeGuide(), content boxes
+  layout.ts       CANVAS_W, RATIO_H, layoutCard(), layoutPreset() 8종, sub tag/말풍선, layoutStickers(), measureText(), safeGuide(), content boxes
   render.ts       drawLayout(ctx, layout, scale), renderToCanvas()
   export.ts       prepareAssets(), layoutFor(), renderCardCanvas(), PNG blob, ZIP builder, downloads
   doc.ts          STORAGE_KEY, defaultDoc(), emptyCard(), applyTheme(), loadDoc(), saveDoc(), moveCard()
   images.ts       photo cache, readImageFile() (≤1600px re-encode), preloadAll()
-  components/     Preview.tsx, Thumbs.tsx, ExportSheet.tsx, ui.tsx, LayoutPicker.tsx, panels/{AutoPanel,ThemePanel,TextPanel,FramePanel}.tsx
-  fonts.css       31 @font-face rules for the 21 families
+  components/     Preview.tsx, Thumbs.tsx, ExportSheet.tsx, ui.tsx, LayoutPicker.tsx, panels/{AutoPanel,ThemePanel,TextPanel,StickerPanel,FramePanel}.tsx
+  fonts.css       37 @font-face rules for the 24 families
   assets/fonts/   subsetted woff2 + LICENSE.md
 scripts/
   check-static.mjs  static build sanity (relative paths, asset existence, woff2 count, bundle size)
@@ -100,6 +100,7 @@ interface Card {
   title: string;   // '\n' allowed; '[..]' allowed when useBrackets
   body: string;    // '\n' allowed; '[..]' allowed when useBrackets
   style: CardStyle;// per-card, complete; theme changes are copied into here
+  stickers?: BubbleSticker[]; // 말풍선 스티커 (§3.8); missing → none
 }
 ```
 
@@ -149,6 +150,9 @@ interface CardStyle {
   shadowOffsetX?: number;     // px @1080; missing → 0
   shadowOffsetY?: number;     // px @1080; missing → size × 0.05
   bubbleBody?: boolean;       // draw the body text inside a speech-bubble card; missing → false
+  titleRotate?: number;       // title block rotation in degrees (preview = export); missing → 0
+  hollow?: boolean;           // outline-only text (fill skipped); missing → false
+  subTagFont?: string;        // sub tag font family; missing → 'Pretendard'
 }
 ```
 
@@ -306,6 +310,28 @@ Field values are real output of `defaultDoc()`/`styleFromTheme('taptap')`; ids a
 
 `defaultDoc()` uses exactly these watermark/pageNumber defaults, `ratio: '4:5'`, `themeId: 'taptap'`, and cards generated from `SAMPLE_TEXT` (8 cards in current code) with `{ autoLayout: true }`, so each card's `layout` is whatever `recommendLayout()` returned for it.
 
+### 3.8 `BubbleSticker` (`Card.stickers[]`) — 말풍선 스티커
+
+```ts
+interface BubbleSticker {
+  id: string;                 // unique inside the card (app: `s_` + 6 base36)
+  text: string;               // '\n' allowed; wrapped at 0.62 × 1080 px
+  x: number;                  // 0..100 — center of the bubble body, % of canvas width
+  y: number;                  // 0..100 — center of the bubble body, % of canvas height
+  size: number;               // text px @1080, clamped 16..120 (UI 18..96)
+  style: BubbleStyle;         // 'white' | 'yellow' | 'pink' | 'lime' | 'black' | 'sky' | 'coral'
+  tail: BubbleTail;           // 'none' | 'bottom' | 'bottom-left' | 'bottom-right' | 'top' | 'top-left' | 'top-right' | 'left' | 'right'
+  rotate: number;             // degrees, clamped ±45 (UI ±24)
+  weight?: number;            // missing → 700 (snapped by nearestWeight)
+  font?: string;              // family; missing → 'Pretendard'
+}
+```
+
+- Coordinates are **percent of the canvas**, so the same sticker keeps its place across `4:5` / `1:1` / `9:16`. The bubble is clamped inside the canvas (12 px margin + tail room).
+- Fill/text colors come from `BUBBLE_PALETTE` (`src/layout.ts`); `BUBBLE_STYLES`, `BUBBLE_STYLE_LABEL`, `BUBBLE_TAILS`, `BUBBLE_TAIL_LABEL` live in `src/types.ts`.
+- Empty/whitespace text is skipped. Stickers are drawn **last** (over text, decorations, watermark and page number) and are included in PNG/ZIP export because they only add `CardLayout.stickers[]`.
+- Old docs without `stickers` render exactly as before; `layoutCard` always returns `stickers: []`.
+
 ---
 
 ## 4. Available IDs, presets and constants
@@ -366,9 +392,12 @@ Style fields use the **`family`** string. `key` is only an internal identifier; 
 | `elandchoice` | 이랜드 초이스체 | `ELAND Choice` | 300, 500, 700 | 패션 브랜드 감성 고딕 |
 | `hankyoreh` | 한겨레결체 | `Hankyoreh Gyeolche` | 400 | 신문 제목 같은 결 |
 | `chosungulim` | 조선굴림체 | `Chosun Gulim` | 400 | 옛 신문 굴림 제목 |
+| `neunjo` | 느좋체 | `Neunjo` | 400, 700 | 요즘 느낌 좋은 장체 제목 |
+| `elice` | 엘리스 DX널리체 | `Elice DX Neolli` | 300, 500, 700 | 간결한 정보형 고딕 |
+| `kimjd2` | 김정대2벌체 | `KimJeongDae 2 Beol` | 400 | 탈네모 실험적 제목 |
 
-- 21 families → 31 `@font-face` rules in `src/fonts.css` (one face per weight). All are free for commercial use and served from the bundle — no Google Fonts or CDN request at runtime (`toDataURL` export must not be tainted).
-- The first 13 families are subsetted woff2 (U+AC00–D7A3 + Latin + punctuation). The 8 added from 눈누 are bundled **exactly as distributed** (`woff`/`woff2`, full glyph set) because some of those terms forbid modifying the file — sources and licences in `src/assets/fonts/LICENSE.md`.
+- 24 families → 37 `@font-face` rules in `src/fonts.css` (one face per weight). All are free for commercial use and served from the bundle — no Google Fonts or CDN request at runtime (`toDataURL` export must not be tainted).
+- The first 13 families are subsetted woff2 (U+AC00–D7A3 + Latin + punctuation). 느좋체·엘리스 DX널리체는 OFL 이라 같은 방식으로 서브셋했고, 나머지 눈누 추가분(김정대2벌체 포함)은 "수정 금지·배포 형태 그대로" 조건이라 **배포된 파일 그대로** 넣었습니다 — sources and licences in `src/assets/fonts/LICENSE.md`.
 - `nearestWeight(family, weight)` silently snaps an unsupported weight to the closest available one; `cssFont(family, weight, size)` produces the Canvas `font` string `${weight} ${size}px "${family}"`.
 - An unknown `family` is not an error: it renders with the browser's fallback font, and `ensureFont` swallows the load failure. Validate families yourself against this table.
 
@@ -556,6 +585,12 @@ Placement: the tag sits at the top of the content box when the text stack starts
 | `jeju-3d` | 제주 3D 입체 타이틀 | `outline 14 / #1B2A41`, `shadowBlur 24`, `shadowOffsetX 10`, `shadowOffsetY 15` |
 | `clean` | 클린 자막 | no outline, `shadow 12`, tag off |
 | `bubble` | 말풍선 자막 | `subTagStyle: 'speech-bubble'`, `bubbleBody: true`, accent `#FFD84D`, `shadow 16` |
+| `neon-purple` | 보라 네온 아웃라인 | 레시피 01 — `outline 15 / #111111`, text `#D7A8FF`, accent `#C9F04B` (형광펜 태그), `subTagStyle: 'tilted-hl'` |
+| `hollow-3d` | 제주 빈속 3D | 레시피 02 — `hollow: true`, `outline 12 / #FFFFFF`, `shadow 18` offset `6/10` |
+| `tilt-pop` | 기울인 팝 자막 | 레시피 03·04 — `titleRotate: -8`, `outline 12 / #111111`, shadow offset `8/9` |
+| `glow-soft` | 네온 글로우 | 레시피 05 — no outline, `shadowBlur 28`, offset `0/0`, shadow color follows the background |
+
+Every preset also writes `titleRotate` / `hollow` explicitly, so pressing a preset fully resets the previous one's tilt/hollow state.
 
 Highlight runs never get the outline stroke (`drawBlock` skips `strokeText` for `run.hl`): the accent box already provides contrast, and an outline of the same color as `accentText` made highlighted words unreadable.
 
@@ -574,6 +609,7 @@ Draw order (after `ctx.setTransform(scale,0,0,scale,0,0)` and `clearRect`):
 4. **Bubbles** (`CardLayout.bubbles[]`) — a rounded rect plus an optional triangular tail (`tailPath`) at the bottom edge, filled with the same color (body speech-bubble cards, §6.2b).
 5. **Text blocks** — per line, per run: highlight rect first, then `strokeText` (if outline **and the run is not a highlight**) and `fillText`, honoring `letterSpacing` char-by-char and `shadowColor/shadowBlur/shadowOffsetX/shadowOffsetY` (offsets default to `0` / `size × 0.05`).
 6. **Chips** — optional alpha (clamped 0.05–1), optional rounded background (pill, optional `bg.tail` triangle), optional `rotate` (°) around the box centre, then text.
+7. **Stickers** (`CardLayout.stickers[]`) — each is a `BubbleShape` (+ optional tail on all four sides) followed by its own `TextBlock`, drawn rotated around the bubble centre. `TextBlock.rotate` and `TextBlock.hollow` (outline-only title) are honoured in step 5.
 
 ### 6.4 Fonts must be loaded before drawing
 
@@ -632,14 +668,24 @@ Because the whole document is a JSON blob in `localStorage`, an agent can drive 
 | `[data-testid="layout-{preset}"]` | buttons (text tab) | one per `CardLayoutPreset`; `data-active="true"` = current card's layout, `data-recommend="true"` = recommendation for the current card |
 | `[data-testid="layout-apply-current"]`, `layout-apply-all` | buttons | apply the recommendation to the current card / to every card |
 | `[data-testid="layout-reason"]`, `layout-current` | text | one-line recommendation reason / current preset label |
-| `[data-testid="caption-preset-{id}"]` | buttons (text tab) | one per caption preset: `neon-outline` `label-box` `jeju-3d` `clean` `bubble` (§6.2b) |
+| `[data-testid="caption-preset-{id}"]` | buttons (text tab) | one per caption preset: `neon-outline` `label-box` `jeju-3d` `clean` `bubble` `neon-purple` `hollow-3d` `tilt-pop` `glow-soft` (§6.2b) |
 | `[data-testid="subtag-current"]` | text | current sub tag style label (없음/형광펜 태그/라벨 박스/말풍선) |
 | `[data-testid="subtag-input"]` | `<input type="text">` | tag text; only rendered while `subTagStyle !== 'none'` |
 | `[data-testid="title-input"]`, `body-input` | textareas | current card's title/body (newlines and `[ ]` are literal input) |
 | `[data-testid="title-font"]`, `body-font` | `<select>` | option value = font **family** |
 | `[data-testid="photo-input"]` | hidden `<input type="file">` | usable with Playwright `setInputFiles` |
 | `[data-testid="watermark-input"]` | `<input type="text">` | watermark text |
-| `[data-testid="preview-canvas"]` | `<canvas width=1080 height=H>` | full-size render of the **current** card; `data-ready="true"` after assets load |
+| `[data-testid="preview-canvas"]` | `<canvas width=1080 height=H>` | full-size render of the **current** card; `data-ready="true"` after assets load; `data-stickers="true"` when the card has stickers |
+| `[data-testid="tab-sticker"]` | tab button | 말풍선 스티커 panel |
+| `[data-testid="sticker-add"]`, `sticker-add-big`, `sticker-add-dark` | buttons | append a sticker (default / large lime / small black tilted) |
+| `[data-testid="sticker-item-{i}"]` | buttons | select the i-th sticker of the current card |
+| `[data-testid="sticker-text"]` | `<textarea>` | sticker text (`\n` allowed) |
+| `[data-testid="sticker-pos-{pos}"]` | buttons | 9 position presets: `top-left` `top-center` `top-right` `mid-left` `mid-center` `mid-right` `bottom-left` `bottom-center` `bottom-right` |
+| `[data-testid="sticker-style-{style}"]` | buttons | `white` `yellow` `pink` `lime` `black` `sky` `coral` |
+| `[data-testid="sticker-tail-{tail}"]` | buttons | tail direction (§3.8) |
+| `[data-testid="sticker-font"]` | `<select>` | sticker font family |
+| `[data-testid="sticker-copy"]`, `sticker-delete` | buttons | duplicate / remove the selected sticker |
+| `[data-testid="sticker-count"]`, `sticker-style-current`, `sticker-tail-current`, `sticker-empty` | text | readouts |
 | `[data-testid="card-frame"]`, `guides` | wrappers | safe-area overlay when `showGuides` |
 | `[data-testid="thumbs"]`, `[data-testid="thumb-{i}"]` | buttons | thumbnail index `i` is 0-based; clicking selects the card |
 | `[data-testid="thumb-add"]` | button | append an empty body card |
@@ -765,13 +811,13 @@ npm run check:static # node scripts/check-static.mjs — reads dist/, so build f
 npm run e2e          # node scripts/e2e.mjs — serves dist/ on 127.0.0.1:4180 and drives Chromium
 python3 scripts/verify-png.py  # Pillow checks on tests/artifacts/ produced by e2e
 CHROME_PATH=<chromium> node scripts/layout-gallery.mjs  # 눈으로 보는 용도: 테마 6종 × 레이아웃 8종 → tests/gallery/
-CHROME_PATH=<chromium> node scripts/caption-gallery.mjs   # 레이아웃 8종 + 자막 프리셋 5종 + 신규 폰트 8종 → tests/gallery/
+CHROME_PATH=<chromium> node scripts/caption-gallery.mjs   # 레이아웃 8종 + 자막 프리셋 9종 + 신규 폰트 11종 + 말풍선 스티커 → tests/gallery/
 CHROME_PATH=<chromium> node scripts/font-check.mjs        # 패밀리별 폭·잉크 측정(폰트가 실제로 걸렸는지)
 ```
 
-- `check:static` asserts: no absolute asset refs in `dist/index.html`, referenced files exist, `type="module"` present, CSS `url()` refs are relative and exist, ≥ 8 `woff2` files (currently 21 families → 25 woff2 + 6 woff faces), and reports bundle size.
-- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors, the eight layout buttons, per-card recommendation + apply, apply-to-all (verified through `localStorage`), and writes `layout-{preset}.png` from a fixed test doc. The caption block then applies all five presets one by one, reads the stored `style` back (outline width, shadow blur/offset, `subTagStyle`, `bubbleBody`, `subTagText`), proves the canvas changed, and writes `caption-neon.png`, `caption-bubble.png`, `preview-caption.png`, `export-caption.png`.
-- `verify-png.py` re-checks the artifacts: 1080×1350 resolution, preview canvas == exported PNG pixel-for-pixel, ZIP contains all cards, blank lines are not highlighted, and the eight layout renders are pairwise different with preset-specific pixel evidence (split accent block, empty magazine top, badge pill, bigger big-cover title, narrower centred quote text, top-heavy `top-hero`, `diagonal` ink top-left + bottom-right with an empty bottom-left), plus the caption presets (lime tilted tag band with a measurable slope, thick black title outline, white speech bubble + tail, dark body bubble).
+- `check:static` asserts: no absolute asset refs in `dist/index.html`, referenced files exist, `type="module"` present, CSS `url()` refs are relative and exist, ≥ 8 `woff2` files (currently 24 families → 31 woff2 + 6 woff faces), and reports bundle size.
+- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors, the eight layout buttons, per-card recommendation + apply, apply-to-all (verified through `localStorage`), and writes `layout-{preset}.png` from a fixed test doc. The caption block then applies all nine presets one by one, reads the stored `style` back (outline width, shadow blur/offset, `subTagStyle`, `bubbleBody`, `subTagText`, `titleRotate`, `hollow`), proves the canvas changed, and writes `caption-neon.png`, `caption-bubble.png`, `preview-caption.png`, `export-caption.png`. The sticker block then adds a 말풍선, edits its text/color/position/tail, drags it on the preview canvas, duplicates and deletes it (all verified through `localStorage`), and writes `sticker-sample.png`, `preview-sticker.png`, `export-sticker.png`.
+- `verify-png.py` re-checks the artifacts: 1080×1350 resolution, preview canvas == exported PNG pixel-for-pixel, ZIP contains all cards, blank lines are not highlighted, and the eight layout renders are pairwise different with preset-specific pixel evidence (split accent block, empty magazine top, badge pill, bigger big-cover title, narrower centred quote text, top-heavy `top-hero`, `diagonal` ink top-left + bottom-right with an empty bottom-left), plus the caption presets (lime tilted tag band with a measurable slope, thick black title outline, white speech bubble + tail, dark body bubble) and the sticker card (yellow bubble at its preset position, sticker present in the exported PNG, preview == export).
 
 Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Documentation-only changes on `main` do not need a redeploy.**
 
@@ -779,7 +825,7 @@ Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Do
 
 ## 9. Invariants and gotchas
 
-- **Preview = export.** One `CardLayout` producer and one drawer; do not fork them. Any new visual feature must go through `layoutCard` + `drawLayout`, otherwise the pixel-equality test breaks. All eight layout presets obey this: they only produce `blocks`/`rects`/`bubbles`/`chips`.
+- **Preview = export.** One `CardLayout` producer and one drawer; do not fork them. Any new visual feature must go through `layoutCard` + `drawLayout`, otherwise the pixel-equality test breaks. All eight layout presets obey this: they only produce `blocks`/`rects`/`bubbles`/`chips`/`stickers`.
 - **Preset text blocks must set `x`.** `makeBlock()` returns `x: 0`; `classic` sets it in `placeBlocks()`, the other presets must assign `b.x = box.x` (or the panel/centre offset) themselves, or the text drifts to the left edge.
 - **New presets need a `CardLayoutPreset` entry in three places**: `types.ts` (`CARD_LAYOUTS`), `layout.ts` (`LAYOUT_PRESET_LABEL` + `layoutPreset()`), and a thumbnail rule in `styles.css` (`.lp-<preset>`) for the picker.
 - **`themeId` is not styling.** `layoutCard` uses `card.style` for everything and takes only `deco` from `getTheme(doc.themeId)`. Half-filled `CardStyle` objects render as garbage (NaN geometry). Always start from `styleFromTheme()` / `baseStyle`.
@@ -787,6 +833,7 @@ Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Do
 - **Assets before pixels.** Missing `prepareAssets` ⇒ fonts measured before load ⇒ overlapping/clipped Korean text; missing photo preload ⇒ grey placeholder in the PNG.
 - **Blank lines are gaps, not highlightable lines.** For a “highlighted line break” effect, split the text into more cards instead.
 - **`showGuides` never reaches the canvas** — it is a DOM overlay (`safeGuide()` rectangles) only.
+- **Stickers are the last layer.** They may cover text, the watermark and the page number by design. `Card.stickers` is optional; `layoutCard` always returns `stickers: []` for old docs. Rotation is applied around the bubble centre and is **not** reflected in `bubble` coordinates, so hit-testing in `Preview.tsx` uses the axis-aligned box.
 - **Scrims are per-preset, not per-theme.** `magazine`/`big-cover`/`quote` paint their own photo scrim based on `isLight(style.textColor)`; `dim` still applies underneath from the photo layer. A light text color on a photo therefore gets a dark scrim and vice versa.
 - **`useBrackets: false` disables highlights globally** — set it per `Doc`, not per card.
 - **Photo data URLs inflate the JSON** (re-encoded to ≤1600 px JPEG q0.9 only when the source is larger than 1600 px or 900 KB; otherwise the original data URL is stored). `saveDoc` silently drops the write when `localStorage` is full; and a doc that big should be rendered immediately rather than round-tripped through storage.
@@ -802,9 +849,10 @@ Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Do
 | Tab (`data-testid`) | Label | Panel | Scope |
 | --- | --- | --- | --- |
 | `tab-auto` | ✨ 자동생성 | `AutoPanel` | paste text → generate 3–10 cards; per-card role, add/duplicate/delete/reorder |
-| `tab-design` | 🎨 테마·배경 | `ThemePanel` | apply one of 6 themes to all cards; per-card background (theme / solid / gradient / photo with scale, offsets, dim, blur) |
-| `tab-text` | ✍️ 글·강조 | `TextPanel` + `LayoutPicker` | top section = 6 layout presets (`[data-testid="layout-{preset}"]`, `data-active`, `data-recommend`, `[data-testid="layout-reason"]`, `[data-testid="layout-apply-current"]`, `[data-testid="layout-apply-all"]`, auto-layout toggle); then title/body text, `[ ]` wrapping button, `useBrackets` toggle, fonts + weights, sizes, line heights, letter spacing, alignment, 4 colors, outline, shadow |
-| `tab-frame` | 📐 비율·안전영역 | `FramePanel` | ratio, safe-area guide toggle, watermark (on/text/position/size/opacity), page number (on/style/position/size), export buttons |
+| `tab-design` | 🎨 테마 | `ThemePanel` | apply one of 6 themes to all cards; per-card background (theme / solid / gradient / photo with scale, offsets, dim, blur) |
+| `tab-text` | ✍️ 글·강조 | `TextPanel` + `LayoutPicker` | top section = 6 layout presets (`[data-testid="layout-{preset}"]`, `data-active`, `data-recommend`, `[data-testid="layout-reason"]`, `[data-testid="layout-apply-current"]`, `[data-testid="layout-apply-all"]`, auto-layout toggle); then title/body text, `[ ]` wrapping button, `useBrackets` toggle, fonts + weights, sizes, line heights, letter spacing, alignment, 4 colors, caption presets (9), sub tag + tag font, title tilt / hollow, outline, shadow |
+| `tab-sticker` | 💬 말풍선 | `StickerPanel` | per-card 말풍선 스티커: add / select / text / 9 위치 프리셋 / X·Y 슬라이더 / 미세조정 / 크기 / 기울기 / 색 7 / 꼬리 9 / 글꼴·굵기 / 복사·삭제. 미리보기 캔버스에서 포인터로 끌어 옮기기도 지원(`%` 좌표) |
+| `tab-frame` | 📐 비율 | `FramePanel` | ratio, safe-area guide toggle, watermark (on/text/position/size/opacity), page number (on/style/position/size), export buttons |
 
 Header: `카드뉴스 스튜디오`, card count pill (`N장 · ratio`), `PNG 저장` button (opens `ExportSheet`, no testids inside).
 Stage: current card canvas + `n/N장 · 역할 · 배치 · 1080×H` meta, thumbnail bar (drag to reorder; `title` carries role + preset), toast messages.

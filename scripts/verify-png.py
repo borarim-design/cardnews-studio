@@ -242,6 +242,34 @@ if cap_prev.size == cap_exp.size:
 else:
     check('말풍선 장: 미리보기 == 내보내기 PNG', False, f'{cap_prev.size} vs {cap_exp.size}')
 
+# 8) 말풍선 스티커 — 캔버스 위에 실제로 그려지고 PNG 에도 그대로 실린다
+YELLOW = (0xFF, 0xD8, 0x4D)
+sticker = Image.open(f'{OUT}/sticker-sample.png').convert('RGB')
+check('말풍선 스티커 샘플 1080×1350', sticker.size == (1080, 1350), str(sticker.size))
+
+yellow_top_left = count_at(
+    sticker,
+    lambda px: all(abs(px[i] - YELLOW[i]) <= 18 for i in range(3)),
+    (60, 60, 460, 330),
+    step=2,
+)
+check('말풍선: 지정한 위치(왼쪽 위)에 노랑 말풍선', yellow_top_left > 800, f'{yellow_top_left} px')
+
+exp_sticker = Image.open(f'{OUT}/export-sticker.png').convert('RGB')
+check('말풍선 장 PNG 1080×1350', exp_sticker.size == (1080, 1350), str(exp_sticker.size))
+yellow_export = count_at(
+    exp_sticker,
+    lambda px: all(abs(px[i] - YELLOW[i]) <= 18 for i in range(3)),
+    (0, 0, 1080, 1350),
+    step=3,
+)
+check('말풍선이 내보내기 PNG 에도 들어감', yellow_export > 1500, f'{yellow_export} px')
+stk_prev = Image.open(f'{OUT}/preview-sticker.png').convert('RGB')
+if stk_prev.size == exp_sticker.size:
+    check('말풍선 장: 미리보기 == 내보내기 PNG', ImageChops.difference(stk_prev, exp_sticker).getbbox() is None)
+else:
+    check('말풍선 장: 미리보기 == 내보내기 PNG', False, f'{stk_prev.size} vs {exp_sticker.size}')
+
 print()
 if fails:
     print(f'{len(fails)} failed: {fails}')

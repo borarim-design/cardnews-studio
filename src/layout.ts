@@ -1,4 +1,4 @@
-import type { Align, Card, CardLayoutPreset, Deco, Doc, GridPos, Ratio, ThemeStyle } from './types';
+import type { Align, BubbleSticker, BubbleStyle, Card, CardLayoutPreset, Deco, Doc, GridPos, Ratio, ThemeStyle } from './types';
 import { DEFAULT_LAYOUT } from './types';
 import { cssFont, nearestWeight } from './fonts';
 import { isLight, mix, withAlpha } from './colors';
@@ -88,6 +88,10 @@ export interface TextBlock {
   stroke: { color: string; width: number } | null;
   /** offsetX/offsetY 를 주지 않으면 0 / 글자 크기의 5% */
   shadow: { color: string; blur: number; offsetX?: number; offsetY?: number } | null;
+  /** 글자 덩어리 회전(도). 없으면 0 — 블록 중심을 축으로 돌린다. */
+  rotate?: number;
+  /** 참이면 채우지 않고 외곽선만(대괄호 강조 글자는 예외). 없으면 false. */
+  hollow?: boolean;
 }
 
 export interface RectGradient {
@@ -117,9 +121,25 @@ export interface EllipseShape {
   fill: string;
 }
 
-/** 꼬리 달린 말풍선. `tail` 은 꼬리 시작 x·폭·높이 (없으면 꼬리 없이 둥근 사각형). */
+/**
+ * 꼬리 달린 말풍선. (없으면 꼬리 없이 둥근 사각형)
+ * - side `bottom`/`top`: `x` 는 몸통 왼쪽부터의 시작점, `w` 는 밑변, `h` 는 꼬리 길이
+ * - side `left`/`right`: `x` 는 몸통 위쪽부터의 시작점, `w` 는 꼬리 길이, `h` 는 꼬리 폭
+ */
 export interface BubbleShape extends RectShape {
-  tail?: { x: number; w: number; h: number };
+  tail?: { x: number; w: number; h: number; side?: 'bottom' | 'top' | 'left' | 'right' };
+}
+
+/** 카드 위에 얹는 말풍선 스티커 (그리기용 좌표가 계산된 상태) */
+export interface StickerDraw {
+  id: string;
+  bubble: BubbleShape;
+  text: TextBlock;
+  /** 회전 각도(도) */
+  rotate: number;
+  /** 회전 중심 */
+  cx: number;
+  cy: number;
 }
 
 export interface Chip {
@@ -160,6 +180,8 @@ export interface CardLayout {
   bubbles: BubbleShape[];
   blocks: TextBlock[];
   chips: Chip[];
+  /** 말풍선 스티커 — 글자·장식 위에 마지막으로 그린다 */
+  stickers: StickerDraw[];
 }
 
 interface Box {
@@ -189,6 +211,8 @@ interface BlockOpts {
   maxW: number;
   stroke: { color: string; width: number } | null;
   shadow: { color: string; blur: number; offsetX?: number; offsetY?: number } | null;
+  rotate?: number;
+  hollow?: boolean;
 }
 
 function tokenize(runs: Run[]): Token[] {
@@ -321,6 +345,8 @@ function makeBlock(
     top,
     stroke: o.stroke,
     shadow: o.shadow,
+    rotate: o.rotate ?? 0,
+    hollow: !!o.hollow,
   };
 }
 
@@ -397,6 +423,8 @@ function compose(card: Card, st: ThemeStyle, box: Box, hlOn: boolean, scale: num
     hlOn,
     stroke,
     shadow,
+    rotate: st.titleRotate ?? 0,
+    hollow: !!st.hollow,
   };
 
   const blocks: TextBlock[] = [];
@@ -426,6 +454,8 @@ function compose(card: Card, st: ThemeStyle, box: Box, hlOn: boolean, scale: num
         ls: st.bodyLetterSpacing,
         lineHeight: st.bodyLineHeight,
         color: card.title.trim() ? st.subColor : st.textColor,
+        rotate: 0,
+        hollow: false,
       },
       box.w,
     );
@@ -592,6 +622,8 @@ function titleOpts(c: Ctx, over: Partial<Omit<BlockOpts, 'size' | 'maxW'>> = {})
     shadow: st.shadow
       ? { color: st.shadowColor, blur: st.shadowBlur, offsetX: st.shadowOffsetX, offsetY: st.shadowOffsetY }
       : null,
+    rotate: st.titleRotate ?? 0,
+    hollow: !!st.hollow,
     ...over,
   };
 }
@@ -1215,7 +1247,7 @@ function makeSubTag(
       y: top + padY,
       size,
       weight: 700,
-      family: 'Pretendard',
+      family: st.subTagFont || 'Pretendard',
       align,
       color: bubble ? bubbleText(st) : tilted ? st.accentText : '#141414',
       bg,
@@ -1282,6 +1314,129 @@ function subTagText(card: Card, doc: Doc, pageIndex: number): string {
   if (card.role === 'cover') return 'COVER';
   if (card.role === 'ending') return 'ENDING';
   return String(pageIndex + 1).padStart(2, '0');
+}
+
+/* ---------------------------------------------------------------- 말풍선 스티커 */
+
+/** 스티커 바탕·글자·테두리 색. 글자가 항상 읽히도록 대비를 고정해 둔다. */
+export const BUBBLE_PALETTE: Record<BubbleStyle, { fill: string; text: string; stroke: string }> = {
+  white: { fill: '#FFFFFF', text: '#141414', stroke: 'rgba(20,20,20,0.12)' },
+  yellow: { fill: '#FFD84D', text: '#1B1200', stroke: 'rgba(27,18,0,0.16)' },
+  pink: { fill: '#FFD1E3', text: '#3D0F22', stroke: 'rgba(61,15,34,0.14)' },
+  lime: { fill: '#DBFE59', text: '#1B2A0F', stroke: 'rgba(27,42,15,0.16)' },
+  black: { fill: '#141414', text: '#FFFFFF', stroke: 'rgba(255,255,255,0.18)' },
+  sky: { fill: '#BFE3FF', text: '#0E2438', stroke: 'rgba(14,36,56,0.14)' },
+  coral: { fill: '#FF7A6B', text: '#FFFFFF', stroke: 'rgba(255,255,255,0.22)' },
+};
+
+/** 꼬리 방향 → 몸통 기준 꼬리 사각형 */
+function stickerTail(
+  tail: BubbleSticker['tail'],
+  bw: number,
+  bh: number,
+  size: number,
+): BubbleShape['tail'] {
+  if (!tail || tail === 'none') return undefined;
+  const len = Math.round(size * 0.72);
+  const base = Math.round(size * 1.15);
+  if (tail === 'left' || tail === 'right') {
+    return {
+      x: Math.round(bh * 0.32),
+      w: len,
+      h: base,
+      side: tail,
+    };
+  }
+  const side = tail.startsWith('top') ? ('top' as const) : ('bottom' as const);
+  const at = tail.endsWith('left') ? 0.14 : tail.endsWith('right') ? 0.62 : (bw / 2 - base / 2) / bw;
+  return { x: Math.round(bw * at), w: base, h: len, side };
+}
+
+/**
+ * 카드 위 말풍선 스티커들 → 그리기 좌표.
+ * 좌표는 캔버스 대비 %(말풍선 중심)이고, 카드 밖으로 나가면 가장자리로 붙여 준다.
+ */
+export function layoutStickers(card: Card, H: number): StickerDraw[] {
+  const out: StickerDraw[] = [];
+  for (const s of card.stickers ?? []) {
+    const raw = (s.text ?? '').replace(/\r\n?/g, '\n');
+    const text = raw.trim();
+    if (!text) continue;
+    const size = Math.max(16, Math.min(120, Math.round(s.size || 40)));
+    const pal = BUBBLE_PALETTE[s.style] ?? BUBBLE_PALETTE.white;
+    const family = s.font || 'Pretendard';
+    const weight = s.weight ?? 700;
+    const opts = {
+      family,
+      weight,
+      ls: -0.4,
+      lineHeight: 1.28,
+      color: pal.text,
+      align: 'center' as Align,
+      hlOn: false,
+      stroke: null,
+      shadow: null,
+    };
+    const maxW = Math.round(CANVAS_W * 0.62);
+    const wide = layoutLines(text, { ...opts, size, maxW });
+    let textW = 0;
+    for (const line of wide.lines) textW = Math.max(textW, line.w);
+    textW = Math.max(1, Math.ceil(textW));
+    // 정확한 글자 폭으로 한 번 더 — 가운데 정렬 기준을 말풍선 안쪽으로 맞춘다
+    const tight = textW < maxW ? layoutLines(text, { ...opts, size, maxW: textW }) : wide;
+    const padX = Math.round(size * 0.86);
+    const padY = Math.round(size * 0.58);
+    const bw = Math.round(textW + padX * 2);
+    const bh = Math.round(tight.height + padY * 2);
+    const tail = stickerTail(s.tail, bw, bh, size);
+    const tailLen = tail ? (tail.side === 'left' || tail.side === 'right' ? tail.w : tail.h) : 0;
+    const cx = (Math.max(0, Math.min(100, s.x)) / 100) * CANVAS_W;
+    const cy = (Math.max(0, Math.min(100, s.y)) / 100) * H;
+    const bx = Math.max(12, Math.min(CANVAS_W - bw - 12, Math.round(cx - bw / 2)));
+    const by = Math.max(12, Math.min(H - bh - tailLen - 12, Math.round(cy - bh / 2)));
+    const block: TextBlock = {
+      x: bx + padX,
+      maxW: textW,
+      lines: tight.lines,
+      size,
+      family,
+      weight,
+      ls: opts.ls,
+      color: pal.text,
+      align: 'center',
+      height: tight.height,
+      top: by + padY,
+      stroke: null,
+      shadow: null,
+      rotate: 0,
+      hollow: false,
+    };
+    out.push({
+      id: s.id,
+      bubble: {
+        x: bx,
+        y: by,
+        w: bw,
+        h: bh,
+        r: Math.round(Math.min(size * 1.05, 34)),
+        fill: pal.fill,
+        stroke: pal.stroke,
+        lw: 2,
+        tail: tail
+          ? {
+              ...tail,
+              x: tail.side === 'bottom' || tail.side === 'top' ? bx + tail.x : tail.x,
+              ...(tail.side === 'left' || tail.side === 'right' ? {} : {}),
+            }
+          : undefined,
+      },
+      text: block,
+      rotate: Math.max(-45, Math.min(45, s.rotate ?? 0)),
+      cx: bx + bw / 2,
+      cy: by + bh / 2,
+    });
+  }
+  return out;
 }
 
 /* ---------------------------------------------------------------- 메인 */
@@ -1396,6 +1551,7 @@ export function layoutCard(card: Card, doc: Doc, deco: Deco, pageIndex: number, 
     bubbles,
     blocks,
     chips,
+    stickers: layoutStickers(card, H),
   };
 }
 

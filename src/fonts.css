@@ -217,3 +217,47 @@
   font-display: swap;
   src: url('./assets/fonts/chosungulim-400.woff') format('woff');
 }
+
+/* ---- 캡컷 레시피 3차 추가분 (2026-12-02) ---- */
+@font-face {
+  font-family: 'Neunjo';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/neunjo-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Neunjo';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/neunjo-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Elice DX Neolli';
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/elice-300.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Elice DX Neolli';
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/elice-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Elice DX Neolli';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/elice-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'KimJeongDae 2 Beol';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('./assets/fonts/kimjd2-400.woff2') format('woff2');
+}

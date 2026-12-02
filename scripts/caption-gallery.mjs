@@ -35,7 +35,7 @@ const server = http.createServer((req, res) => {
 });
 
 const LAYOUTS = ['classic', 'magazine', 'badge-list', 'quote', 'split', 'big-cover', 'top-hero', 'diagonal'];
-const PRESETS = ['neon-outline', 'label-box', 'jeju-3d', 'clean', 'bubble'];
+const PRESETS = ['neon-outline', 'label-box', 'jeju-3d', 'clean', 'bubble', 'neon-purple', 'hollow-3d', 'tilt-pop', 'glow-soft'];
 
 async function capture(page, name) {
   await page.waitForTimeout(240);
@@ -122,6 +122,9 @@ async function main() {
     'ELAND Choice',
     'Hankyoreh Gyeolche',
     'Chosun Gulim',
+    'Neunjo',
+    'Elice DX Neolli',
+    'KimJeongDae 2 Beol',
   ];
   for (const family of NEW_FONTS) {
     await page.click('[data-testid="tab-text"]');
@@ -136,11 +139,58 @@ async function main() {
     console.log(`${family}: fonts.check=${ok}`);
   }
 
+  /* 말풍선 스티커 — 여러 개를 붙이고 색·꼬리·기울기를 바꿔 본다 */
+  await page.click('[data-testid="tab-text"]');
+  await page.click('[data-testid="caption-preset-clean"]');
+  await page.locator('[data-testid="sticker-add"]').count();
+  await page.click('[data-testid="tab-sticker"]');
+  await page.click('[data-testid="sticker-add"]');
+  await page.waitForTimeout(200);
+  await page.fill('[data-testid="sticker-text"]', '여기 진짜 맛집');
+  await page.click('[data-testid="sticker-pos-top-left"]');
+  await page.click('[data-testid="sticker-style-yellow"]');
+  await capture(page, 'sticker-01-yellow');
+
+  await page.click('[data-testid="sticker-add-big"]');
+  await page.waitForTimeout(200);
+  await page.fill('[data-testid="sticker-text"]', '주말엔 여기!');
+  await page.click('[data-testid="sticker-style-pink"]');
+  await page.click('[data-testid="sticker-tail-top"]');
+  await capture(page, 'sticker-02-pink-top');
+
+  await page.click('[data-testid="sticker-add-dark"]');
+  await page.waitForTimeout(200);
+  await page.fill('[data-testid="sticker-text"]', '저장각');
+  await page.click('[data-testid="sticker-tail-right"]');
+  await capture(page, 'sticker-03-black-right');
+
+  await page.click('[data-testid="sticker-add"]');
+  await page.waitForTimeout(200);
+  await page.fill('[data-testid="sticker-text"]', '슬쩍');
+  await page.click('[data-testid="sticker-style-sky"]');
+  await page.click('[data-testid="sticker-pos-bottom-right"]');
+  await page.click('[data-testid="sticker-tail-left"]');
+  await capture(page, 'sticker-04-many');
+
+  /* 레시피 카드: 사진 + 기울인 제목 + 말풍선 */
+  await page.click('[data-testid="tab-design"]');
+  const [chooser2] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('.seg button', { hasText: '사진' }).first().click(),
+  ]);
+  await chooser2.setFiles(photo);
+  await page.waitForTimeout(900);
+  await page.click('[data-testid="tab-text"]');
+  await page.click('[data-testid="caption-preset-tilt-pop"]');
+  await page.selectOption('[data-testid="title-font"]', 'Neunjo');
+  await page.fill('[data-testid="title-input"]', '오늘의 비밀코스');
+  await page.fill('[data-testid="body-input"]', '해질 무렵 [한강] 쪽으로 걸으면\n사람 없는 골목이 나와요');
+  await capture(page, 'recipe-tilt-sticker');
+
   console.log('gallery →', path.relative(root, out));
   await browser.close();
   server.close();
 }
-
 main().catch((e) => {
   console.error(e);
   server.close();

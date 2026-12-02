@@ -412,7 +412,7 @@ async function main() {
   const presetCount = await page.evaluate(
     () => document.querySelectorAll('[data-testid^="caption-preset-"]').length,
   );
-  check('캡컷 자막 프리셋 5종 버튼 표시', presetCount === 5, `${presetCount}개`);
+  check('캡컷 자막 프리셋 9종 버튼 표시', presetCount === 9, `${presetCount}개`);
 
   const before = await canvasShot();
   await page.click('[data-testid="caption-preset-neon-outline"]');
@@ -478,6 +478,86 @@ async function main() {
   );
   fs.writeFileSync(path.join(out, 'preview-caption.png'), Buffer.from(capPrev.split(',')[1], 'base64'));
   check('말풍선 카드 PNG 내보내기', fs.statSync(path.join(out, 'export-caption.png')).size > 10000);
+
+  /* ------------------------------------------------ 말풍선 스티커 추가·편집·삭제 */
+  const stickersNow = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('cardnews-studio:v1')).cards[0].stickers ?? []);
+  await page.click('[data-testid="tab-text"]');
+  await page.click('[data-testid="caption-preset-clean"]');
+  await page.waitForTimeout(300);
+  await page.click('[data-testid="tab-sticker"]');
+  await page.waitForTimeout(200);
+  check('말풍선 탭이 열린다', await page.isVisible('[data-testid="sticker-add"]'));
+  check('처음엔 말풍선 없음 안내', await page.isVisible('[data-testid="sticker-empty"]'));
+
+  const beforeSticker = await canvasShot();
+  await page.click('[data-testid="sticker-add"]');
+  await page.waitForTimeout(400);
+  const st1 = await stickersNow();
+  check('말풍선 추가 → 카드 데이터에 저장', st1.length === 1 && typeof st1[0].id === 'string', JSON.stringify(st1));
+
+  await page.fill('[data-testid="sticker-text"]', '여기 진짜 맛집');
+  await page.waitForTimeout(350);
+  check('말풍선 글자 편집이 저장됨', (await stickersNow())[0].text === '여기 진짜 맛집', (await stickersNow())[0].text);
+
+  await page.click('[data-testid="sticker-style-yellow"]');
+  await page.click('[data-testid="sticker-pos-top-left"]');
+  await page.click('[data-testid="sticker-tail-right"]');
+  await page.waitForTimeout(450);
+  const st2 = await stickersNow();
+  check(
+    '말풍선 색·위치·꼬리 변경이 저장됨',
+    st2[0].style === 'yellow' && Math.abs(st2[0].x - 20) < 1 && Math.abs(st2[0].y - 15) < 1 && st2[0].tail === 'right',
+    JSON.stringify(st2[0]),
+  );
+  await page.fill('[data-testid="sticker-text"]', '여기 진짜 맛집');
+  check('말풍선 글자 UI 표시', (await page.textContent('[data-testid="sticker-tail-current"]')) === '오른쪽');
+
+  const afterSticker = await canvasShot();
+  check('말풍선이 캔버스에 그려짐', beforeSticker !== afterSticker, 'canvas changed');
+  fs.writeFileSync(path.join(out, 'sticker-sample.png'), Buffer.from(afterSticker.split(',')[1], 'base64'));
+
+  // 미리보기에서 끌어 옮기기 (캔버스 좌표 → %)
+  const moved = await page.evaluate(() => {
+    const c = document.querySelector('[data-testid="preview-canvas"]');
+    const r = c.getBoundingClientRect();
+    return { left: r.left, top: r.top, w: r.width, h: r.height };
+  });
+  const startX = moved.left + moved.w * 0.22;
+  const startY = moved.top + moved.h * 0.2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(moved.left + moved.w * 0.62, moved.top + moved.h * 0.62, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  const st3 = await stickersNow();
+  check('미리보기에서 말풍선을 끌어 옮김', st3[0].x > 45 && st3[0].y > 45, `x=${st3[0].x} y=${st3[0].y}`);
+
+  await page.click('[data-testid="sticker-copy"]');
+  await page.waitForTimeout(300);
+  check('말풍선 복제', (await stickersNow()).length === 2, String((await stickersNow()).length));
+  await page.click('[data-testid="sticker-delete"]');
+  await page.waitForTimeout(300);
+  check('말풍선 삭제', (await stickersNow()).length === 1, String((await stickersNow()).length));
+
+  // 말풍선이 들어간 장의 PNG 내보내기 (미리보기와 픽셀 비교용)
+  const stickerShot = await canvasShot();
+  fs.writeFileSync(path.join(out, 'preview-sticker.png'), Buffer.from(stickerShot.split(',')[1], 'base64'));
+  await page.click('[data-testid="open-export"]');
+  const [stDl] = await Promise.all([page.waitForEvent('download'), page.click('text=현재 장만 저장')]);
+  await stDl.saveAs(path.join(out, 'export-sticker.png'));
+  check('말풍선 장 PNG 내보내기', fs.statSync(path.join(out, 'export-sticker.png')).size > 10000);
+
+  // 새 자막 프리셋도 스타일에 반영되는지 (기울기·빈속 글자)
+  await page.click('[data-testid="tab-text"]');
+  await page.click('[data-testid="caption-preset-tilt-pop"]');
+  await page.waitForTimeout(300);
+  const sTilt = await styleNow();
+  check('기울인 팝 자막: 제목 기울기 반영', (sTilt.titleRotate ?? 0) !== 0, String(sTilt.titleRotate));
+  await page.click('[data-testid="caption-preset-hollow-3d"]');
+  await page.waitForTimeout(300);
+  const sHollow = await styleNow();
+  check('제주 빈속 3D: 빈속 글자 + 흰 외곽선', sHollow.hollow === true && sHollow.outlineColor === '#FFFFFF', `hollow=${sHollow.hollow} outline=${sHollow.outlineColor}`);
 
   /* 비율 3종 × 레이아웃 6종 모두 렌더되는지 */
   let ratioOk = true;

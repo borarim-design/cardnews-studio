@@ -18,15 +18,17 @@ import { ExportSheet } from './components/ExportSheet';
 import { AutoPanel } from './components/panels/AutoPanel';
 import { ThemePanel } from './components/panels/ThemePanel';
 import { TextPanel } from './components/panels/TextPanel';
+import { StickerPanel } from './components/panels/StickerPanel';
 import { FramePanel } from './components/panels/FramePanel';
 
-type Tab = 'auto' | 'design' | 'text' | 'frame';
+type Tab = 'auto' | 'design' | 'text' | 'sticker' | 'frame';
 
 const TABS: Array<{ id: Tab; ico: string; label: string }> = [
   { id: 'auto', ico: '✨', label: '자동생성' },
-  { id: 'design', ico: '🎨', label: '테마·배경' },
+  { id: 'design', ico: '🎨', label: '테마' },
   { id: 'text', ico: '✍️', label: '글·강조' },
-  { id: 'frame', ico: '📐', label: '비율·안전영역' },
+  { id: 'sticker', ico: '💬', label: '말풍선' },
+  { id: 'frame', ico: '📐', label: '비율' },
 ];
 
 const ROLE_LABEL: Record<Card['role'], string> = { cover: '표지', body: '본문', ending: '엔딩' };
@@ -70,6 +72,25 @@ export default function App() {
       setDoc((d) => ({
         ...d,
         cards: d.cards.map((c) => (c.id === card.id ? { ...c, style: { ...c.style, ...patch } } : c)),
+      })),
+    [card.id],
+  );
+
+  /** 미리보기에서 말풍선을 끌어 옮길 때 — %(중심) 좌표로 받는다 */
+  const onStickerMove = useCallback(
+    (id: string, x: number, y: number) =>
+      setDoc((d) => ({
+        ...d,
+        cards: d.cards.map((c) =>
+          c.id === card.id
+            ? {
+                ...c,
+                stickers: (c.stickers ?? []).map((s) =>
+                  s.id === id ? { ...s, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 } : s,
+                ),
+              }
+            : c,
+        ),
       })),
     [card.id],
   );
@@ -142,7 +163,13 @@ export default function App() {
           return { ...d, cards };
         }
         if (op === 'duplicate') {
-          const copy: Card = { ...d.cards[i], id: uid(), style: { ...d.cards[i].style, photo: d.cards[i].style.photo } };
+          const src = d.cards[i];
+          const copy: Card = {
+            ...src,
+            id: uid(),
+            style: { ...src.style, photo: src.style.photo },
+            stickers: (src.stickers ?? []).map((s) => ({ ...s, id: `s_${Math.random().toString(36).slice(2, 8)}` })),
+          };
           const cards = d.cards.slice();
           cards.splice(i + 1, 0, copy);
           setCurrentId(copy.id);
@@ -238,7 +265,7 @@ export default function App() {
         <main className="stage-area">
           <div className="stagewrap">
             <div className="stage">
-              <Preview doc={doc} index={index} />
+              <Preview doc={doc} index={index} onStickerMove={onStickerMove} />
             </div>
             <div className="stage-meta">
               <span data-testid="stage-meta">
@@ -298,6 +325,9 @@ export default function App() {
                 onApplyAllLayouts={onApplyAllLayouts}
                 notify={notify}
               />
+            )}
+            {tab === 'sticker' && (
+              <StickerPanel card={card} style={card.style} updateCard={updateCard} notify={notify} />
             )}
             {tab === 'frame' && <FramePanel doc={doc} updateDoc={updateDoc} onExport={runExport} busy={busy} />}
           </div>
