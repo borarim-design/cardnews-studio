@@ -1422,13 +1422,7 @@ export function layoutStickers(card: Card, H: number): StickerDraw[] {
         fill: pal.fill,
         stroke: pal.stroke,
         lw: 2,
-        tail: tail
-          ? {
-              ...tail,
-              x: tail.side === 'bottom' || tail.side === 'top' ? bx + tail.x : tail.x,
-              ...(tail.side === 'left' || tail.side === 'right' ? {} : {}),
-            }
-          : undefined,
+        tail: tail ? { ...tail, x: tail.x } : undefined,
       },
       text: block,
       rotate: Math.max(-45, Math.min(45, s.rotate ?? 0)),
