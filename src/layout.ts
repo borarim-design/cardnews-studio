@@ -1301,7 +1301,7 @@ function bodyBubble(block: TextBlock, st: ThemeStyle): BubbleShape | null {
     fill: lightText ? 'rgba(20,20,22,0.9)' : '#FFFFFF',
     stroke: lightText ? 'rgba(255,255,255,0.12)' : 'rgba(20,20,20,0.08)',
     lw: 2,
-    tail: { x: Math.max(30, Math.round(x + block.size * 0.7)), w: Math.round(block.size * 0.8), h: tailH },
+    tail: { x: Math.round(block.size * 0.7), w: Math.round(block.size * 0.8), h: tailH },
   };
 }
 

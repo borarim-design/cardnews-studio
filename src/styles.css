@@ -804,6 +804,21 @@ input[type='range']::-moz-range-thumb {
   border-radius: 6px;
   border: 1px solid var(--line-2);
   background: var(--panel-2);
+  position: relative;
+}
+.pos-grid button::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted-2);
+  transform: translate(-50%, -50%);
+}
+.pos-grid button.active::after {
+  background: #14200a;
 }
 .pos-grid button.active {
   background: var(--lime);
