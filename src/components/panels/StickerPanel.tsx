@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
-import type { BubbleSticker, BubbleStyle, BubbleTail, Card, CardStyle } from '../../types';
-import { BUBBLE_STYLE_LABEL, BUBBLE_STYLES, BUBBLE_TAIL_LABEL, BUBBLE_TAILS } from '../../types';
+import type { BubbleShapeKind, BubbleSticker, BubbleStyle, BubbleTail, Card, CardStyle } from '../../types';
+import {
+  BUBBLE_SHAPE_HINT,
+  BUBBLE_SHAPE_LABEL,
+  BUBBLE_SHAPES,
+  BUBBLE_STYLE_LABEL,
+  BUBBLE_STYLES,
+  BUBBLE_TAIL_LABEL,
+  BUBBLE_TAILS,
+  DEFAULT_BUBBLE_SHAPE,
+} from '../../types';
 import { BUBBLE_PALETTE } from '../../layout';
 import { FONTS, availableWeights, nearestWeight } from '../../fonts';
 import { Section, Slider, Segmented } from '../ui';
+import { BubbleThumb } from '../BubbleThumb';
 
 /** 말풍선 위치 프리셋 — 캔버스 대비 %(말풍선 중심) */
 const POS_PRESETS: Array<{ id: string; label: string; x: number; y: number }> = [
@@ -28,6 +38,7 @@ export function newSticker(over: Partial<BubbleSticker> = {}): BubbleSticker {
     y: 16,
     size: 46,
     style: 'white',
+    shape: DEFAULT_BUBBLE_SHAPE,
     tail: 'bottom',
     rotate: 0,
     weight: 700,
@@ -60,6 +71,7 @@ export function StickerPanel({
   }, [card.id, stickers, selId]);
 
   const sel = stickers.find((s) => s.id === selId) ?? null;
+  const curShape: BubbleShapeKind = sel?.shape ?? DEFAULT_BUBBLE_SHAPE;
 
   const patch = (p: Partial<BubbleSticker>) => {
     if (!sel) return;
@@ -108,10 +120,18 @@ export function StickerPanel({
           카드 위에 붙이는 꼬리 달린 말풍선이에요. 미리보기에서 말풍선을 <b>손가락으로 끌어</b> 옮길 수도 있어요.
         </div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" className="btn small ghost" data-testid="sticker-add-big" onClick={() => add({ size: 68, y: 50, style: 'lime' })}>
+          <button type="button" className="btn small ghost" data-testid="sticker-add-big" onClick={() => add({ size: 68, y: 50, style: 'lime', shape: 'comic' })}>
             크게 붙이기
           </button>
-          <button type="button" className="btn small ghost" data-testid="sticker-add-dark" onClick={() => add({ size: 38, style: 'black', tail: 'bottom-left', rotate: -6 })}>
+          <button
+            type="button"
+            className="btn small ghost"
+            data-testid="sticker-add-shout"
+            onClick={() => add({ size: 52, style: 'yellow', shape: 'burst', tail: 'bottom-left', rotate: -4 })}
+          >
+            만화 외침
+          </button>
+          <button type="button" className="btn small ghost" data-testid="sticker-add-dark" onClick={() => add({ size: 38, style: 'black', tail: 'bottom-left', rotate: -6, shape: 'comic' })}>
             검정 + 살짝 기울여
           </button>
         </div>
@@ -198,6 +218,32 @@ export function StickerPanel({
 
           <Slider label="말풍선 크기" value={sel.size} min={18} max={96} suffix="px" onChange={(v) => patch({ size: v })} />
           <Slider label="기울기" value={sel.rotate} min={-24} max={24} suffix="°" onChange={(v) => patch({ rotate: v })} />
+
+          <div className="field">
+            <div className="field-label">
+              <span>말풍선 디자인</span>
+              <b data-testid="sticker-shape-current">{BUBBLE_SHAPE_LABEL[curShape]}</b>
+            </div>
+            <div className="shape-grid" data-testid="sticker-shape-grid">
+              {BUBBLE_SHAPES.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`shape-btn ${curShape === k ? 'active' : ''}`}
+                  data-testid={`sticker-shape-${k}`}
+                  aria-label={BUBBLE_SHAPE_LABEL[k]}
+                  title={BUBBLE_SHAPE_LABEL[k]}
+                  onClick={() => patch({ shape: k as BubbleShapeKind })}
+                >
+                  <BubbleThumb kind={k} />
+                  <span>{BUBBLE_SHAPE_LABEL[k]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="hint" style={{ marginTop: 6 }} data-testid="sticker-shape-hint">
+              {BUBBLE_SHAPE_HINT[curShape]}
+            </div>
+          </div>
 
           <div className="field">
             <div className="field-label">

@@ -540,6 +540,46 @@ async function main() {
   await page.waitForTimeout(300);
   check('말풍선 삭제', (await stickersNow()).length === 1, String((await stickersNow()).length));
 
+  /* ------------------------------------------------ 말풍선 디자인 6종 */
+  const SHAPES = ['imessage', 'comic', 'handdrawn', 'glass', 'cloud', 'burst'];
+  const SHAPE_LABEL = {
+    imessage: '아이메시지',
+    comic: '만화 팝',
+    handdrawn: '손그림',
+    glass: '글래스',
+    cloud: '만화 구름',
+    burst: '만화 외침',
+  };
+  await page.click('[data-testid="sticker-pos-mid-center"]');
+  await page.waitForTimeout(200);
+  const shapeShots = [];
+  for (const shape of SHAPES) {
+    check(`디자인 칩이 보임: ${shape}`, await page.isVisible(`[data-testid="sticker-shape-${shape}"]`));
+    const before = await canvasShot();
+    await page.click(`[data-testid="sticker-shape-${shape}"]`);
+    await page.waitForTimeout(350);
+    const saved = (await stickersNow())[0];
+    const after = await canvasShot();
+    check(
+      `디자인 적용·저장: ${SHAPE_LABEL[shape]}`,
+      saved.shape === shape && before !== after && (await page.textContent('[data-testid="sticker-shape-current"]')) === SHAPE_LABEL[shape],
+      `shape=${saved.shape}`,
+    );
+    const file = path.join(out, `sticker-shape-${shape}.png`);
+    fs.writeFileSync(file, Buffer.from(after.split(',')[1], 'base64'));
+    shapeShots.push(after);
+  }
+  check('6종 디자인이 서로 다른 그림', new Set(shapeShots).size === SHAPES.length, `${new Set(shapeShots).size}/6`);
+
+  // 만화 팝(통 패스) — 꼬리와 몸통이 이어진 한 패스인지: 저장본 왕복 + 캔버스 유지
+  await page.click('[data-testid="sticker-shape-comic"]');
+  await page.waitForTimeout(300);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="preview-canvas"][data-ready="true"]', { timeout: 20000 });
+  await page.click('[data-testid="tab-sticker"]');
+  await page.waitForTimeout(300);
+  check('새로고침 후에도 디자인 유지', (await stickersNow())[0].shape === 'comic', String((await stickersNow())[0].shape));
+
   // 말풍선이 들어간 장의 PNG 내보내기 (미리보기와 픽셀 비교용)
   const stickerShot = await canvasShot();
   fs.writeFileSync(path.join(out, 'preview-sticker.png'), Buffer.from(stickerShot.split(',')[1], 'base64'));

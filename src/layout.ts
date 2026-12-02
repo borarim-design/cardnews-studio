@@ -1,5 +1,5 @@
-import type { Align, BubbleSticker, BubbleStyle, Card, CardLayoutPreset, Deco, Doc, GridPos, Ratio, ThemeStyle } from './types';
-import { DEFAULT_LAYOUT } from './types';
+import type { Align, BubbleShapeKind, BubbleSticker, BubbleStyle, Card, CardLayoutPreset, Deco, Doc, GridPos, Ratio, ThemeStyle } from './types';
+import { DEFAULT_BUBBLE_SHAPE, DEFAULT_LAYOUT } from './types';
 import { cssFont, nearestWeight } from './fonts';
 import { isLight, mix, withAlpha } from './colors';
 import { charCount, parseRuns } from './format';
@@ -122,12 +122,20 @@ export interface EllipseShape {
 }
 
 /**
- * 꼬리 달린 말풍선. (없으면 꼬리 없이 둥근 사각형)
- * - side `bottom`/`top`: `x` 는 몸통 왼쪽부터의 시작점, `w` 는 밑변, `h` 는 꼬리 길이
- * - side `left`/`right`: `x` 는 몸통 위쪽부터의 시작점, `w` 는 꼬리 길이, `h` 는 꼬리 폭
+ * 말풍선 모양 — 몸통 사각형(+둥글기 `r`)과, 있으면 꼬리.
+ * 꼬리 좌표는 **몸통 기준 상대값**이고 방향과 상관없이 같은 약속을 쓴다:
+ * - `x` 는 꼬리가 달린 변을 따라 잰 밑변 시작점 (아래/위 변이면 왼쪽부터, 좌우 변이면 위쪽부터)
+ * - `w` 는 밑변 폭, `h` 는 몸통 밖으로 나간 꼬리 길이
+ * 그리는 쪽(`render.ts`)이 변의 방향에 맞춰 회전·반전해 한 개의 패스로 몸통과 꼬리를 잇는다.
  */
 export interface BubbleShape extends RectShape {
+  /** 디자인. 없으면 `imessage`. */
+  variant?: BubbleShapeKind;
   tail?: { x: number; w: number; h: number; side?: 'bottom' | 'top' | 'left' | 'right' };
+  /** 모양이 사각형 밖으로 더 나가는 거리(px) — 만화 외침의 뾰족이·구름 몽글이 여백 계산용. 없으면 0. */
+  pad?: number;
+  /** 손그림 흔들림 시드 — 같은 말풍선이 늘 같은 모양으로 그려지게 한다. */
+  seed?: number;
 }
 
 /** 카드 위에 얹는 말풍선 스티커 (그리기용 좌표가 계산된 상태) */
@@ -1301,6 +1309,7 @@ function bodyBubble(block: TextBlock, st: ThemeStyle): BubbleShape | null {
     fill: lightText ? 'rgba(20,20,22,0.9)' : '#FFFFFF',
     stroke: lightText ? 'rgba(255,255,255,0.12)' : 'rgba(20,20,20,0.08)',
     lw: 2,
+    variant: 'imessage',
     tail: { x: Math.round(block.size * 0.7), w: Math.round(block.size * 0.8), h: tailH },
   };
 }
@@ -1327,29 +1336,112 @@ export const BUBBLE_PALETTE: Record<BubbleStyle, { fill: string; text: string; s
   black: { fill: '#141414', text: '#FFFFFF', stroke: 'rgba(255,255,255,0.18)' },
   sky: { fill: '#BFE3FF', text: '#0E2438', stroke: 'rgba(14,36,56,0.14)' },
   coral: { fill: '#FF7A6B', text: '#FFFFFF', stroke: 'rgba(255,255,255,0.22)' },
+  blue: { fill: '#0A84FF', text: '#FFFFFF', stroke: 'rgba(255,255,255,0.3)' },
+  kakao: { fill: '#FEE500', text: '#1B1200', stroke: 'rgba(27,18,0,0.16)' },
 };
 
-/** 꼬리 방향 → 몸통 기준 꼬리 사각형 */
+/**
+ * 모양별 여백·둥글기·꼬리 크기 (px, 글자 크기 `size` 기준).
+ * - `padX/padY`: 글자와 몸통 사이 여백
+ * - `radius`: 몸통 둥글기 (0 이면 render 가 모양에 맞게 정한다)
+ * - `tailBase/tailLen`: 꼬리 밑변 폭 / 길이
+ * - `bleed`: 몸통 사각형 밖으로 더 나가는 거리 (뻐죽이·몽글이)
+ */
+export interface BubbleMetrics {
+  padX: number;
+  padY: number;
+  radius: number;
+  tailBase: number;
+  tailLen: number;
+  bleed: number;
+}
+
+export function bubbleMetrics(kind: BubbleShapeKind, size: number): BubbleMetrics {
+  switch (kind) {
+    case 'comic':
+      return {
+        padX: Math.round(size * 0.92),
+        padY: Math.round(size * 0.54),
+        radius: Math.round(size * 0.4),
+        tailBase: Math.round(size * 1.06),
+        tailLen: Math.round(size * 0.86),
+        bleed: Math.round(size * 0.18),
+      };
+    case 'handdrawn':
+      return {
+        padX: Math.round(size * 0.95),
+        padY: Math.round(size * 0.6),
+        radius: Math.round(size * 1.1),
+        tailBase: Math.round(size * 1.0),
+        tailLen: Math.round(size * 0.82),
+        bleed: Math.round(size * 0.1),
+      };
+    case 'glass':
+      return {
+        padX: Math.round(size * 0.96),
+        padY: Math.round(size * 0.56),
+        radius: Math.round(size * 0.6),
+        tailBase: Math.round(size * 0.86),
+        tailLen: Math.round(size * 0.56),
+        bleed: Math.round(size * 0.06),
+      };
+    case 'cloud':
+      return {
+        padX: Math.round(size * 1.0),
+        padY: Math.round(size * 0.78),
+        radius: Math.round(size * 1.2),
+        tailBase: Math.round(size * 0.62),
+        tailLen: Math.round(size * 1.05),
+        bleed: Math.round(size * 0.22),
+      };
+    case 'burst':
+      return {
+        padX: Math.round(size * 0.92),
+        padY: Math.round(size * 0.62),
+        radius: Math.round(size * 0.5),
+        tailBase: Math.round(size * 1.2),
+        tailLen: Math.round(size * 1.0),
+        bleed: Math.round(size * 0.26),
+      };
+    case 'imessage':
+    default:
+      return {
+        padX: Math.round(size * 0.94),
+        padY: Math.round(size * 0.58),
+        radius: Math.round(size * 1.2),
+        tailBase: Math.round(size * 1.0),
+        tailLen: Math.round(size * 0.7),
+        bleed: 0,
+      };
+  }
+}
+
+/** 꼬리 방향 → 몸통 기준 꼬리 사각형 (밑변 폭 `w` · 길이 `h` 로 통일) */
 function stickerTail(
   tail: BubbleSticker['tail'],
+  m: BubbleMetrics,
   bw: number,
   bh: number,
-  size: number,
 ): BubbleShape['tail'] {
   if (!tail || tail === 'none') return undefined;
-  const len = Math.round(size * 0.72);
-  const base = Math.round(size * 1.15);
+  const len = m.tailLen;
+  const base = m.tailBase;
   if (tail === 'left' || tail === 'right') {
-    return {
-      x: Math.round(bh * 0.32),
-      w: len,
-      h: base,
-      side: tail,
-    };
+    return { x: Math.round(bh * 0.32), w: base, h: len, side: tail };
   }
   const side = tail.startsWith('top') ? ('top' as const) : ('bottom' as const);
-  const at = tail.endsWith('left') ? 0.14 : tail.endsWith('right') ? 0.62 : (bw / 2 - base / 2) / bw;
+  const at = tail.endsWith('left') ? 0.12 : tail.endsWith('right') ? 0.62 : (bw / 2 - base / 2) / bw;
   return { x: Math.round(bw * at), w: base, h: len, side };
+}
+
+/** 문자열 → 0~1 사이 결정적 시드 (손그림 흔들림이 매번 같게) */
+function seedOf(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 10000;
 }
 
 /**
@@ -1364,6 +1456,8 @@ export function layoutStickers(card: Card, H: number): StickerDraw[] {
     if (!text) continue;
     const size = Math.max(16, Math.min(120, Math.round(s.size || 40)));
     const pal = BUBBLE_PALETTE[s.style] ?? BUBBLE_PALETTE.white;
+    const kind: BubbleShapeKind = s.shape ?? DEFAULT_BUBBLE_SHAPE;
+    const m = bubbleMetrics(kind, size);
     const family = s.font || 'Pretendard';
     const weight = s.weight ?? 700;
     const opts = {
@@ -1384,18 +1478,17 @@ export function layoutStickers(card: Card, H: number): StickerDraw[] {
     textW = Math.max(1, Math.ceil(textW));
     // 정확한 글자 폭으로 한 번 더 — 가운데 정렬 기준을 말풍선 안쪽으로 맞춘다
     const tight = textW < maxW ? layoutLines(text, { ...opts, size, maxW: textW }) : wide;
-    const padX = Math.round(size * 0.86);
-    const padY = Math.round(size * 0.58);
-    const bw = Math.round(textW + padX * 2);
-    const bh = Math.round(tight.height + padY * 2);
-    const tail = stickerTail(s.tail, bw, bh, size);
-    const tailLen = tail ? (tail.side === 'left' || tail.side === 'right' ? tail.w : tail.h) : 0;
+    const bw = Math.round(textW + m.padX * 2);
+    const bh = Math.round(tight.height + m.padY * 2);
+    const tail = stickerTail(s.tail, m, bw, bh);
+    const tailLen = tail ? tail.h : 0;
+    const pad = m.bleed;
     const cx = (Math.max(0, Math.min(100, s.x)) / 100) * CANVAS_W;
     const cy = (Math.max(0, Math.min(100, s.y)) / 100) * H;
-    const bx = Math.max(12, Math.min(CANVAS_W - bw - 12, Math.round(cx - bw / 2)));
-    const by = Math.max(12, Math.min(H - bh - tailLen - 12, Math.round(cy - bh / 2)));
+    const bx = Math.max(12 + pad, Math.min(CANVAS_W - bw - 12 - pad, Math.round(cx - bw / 2)));
+    const by = Math.max(12 + pad, Math.min(H - bh - tailLen - 12 - pad, Math.round(cy - bh / 2)));
     const block: TextBlock = {
-      x: bx + padX,
+      x: bx + Math.round((bw - textW) / 2),
       maxW: textW,
       lines: tight.lines,
       size,
@@ -1405,7 +1498,7 @@ export function layoutStickers(card: Card, H: number): StickerDraw[] {
       color: pal.text,
       align: 'center',
       height: tight.height,
-      top: by + padY,
+      top: by + Math.round((bh - tight.height) / 2),
       stroke: null,
       shadow: null,
       rotate: 0,
@@ -1418,11 +1511,14 @@ export function layoutStickers(card: Card, H: number): StickerDraw[] {
         y: by,
         w: bw,
         h: bh,
-        r: Math.round(Math.min(size * 1.05, 34)),
+        r: m.radius,
         fill: pal.fill,
         stroke: pal.stroke,
         lw: 2,
-        tail: tail ? { ...tail, x: tail.x } : undefined,
+        variant: kind,
+        pad,
+        seed: seedOf(`${s.id}:${kind}:${bw}x${bh}`),
+        tail,
       },
       text: block,
       rotate: Math.max(-45, Math.min(45, s.rotate ?? 0)),

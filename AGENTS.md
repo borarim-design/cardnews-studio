@@ -319,7 +319,8 @@ interface BubbleSticker {
   x: number;                  // 0..100 — center of the bubble body, % of canvas width
   y: number;                  // 0..100 — center of the bubble body, % of canvas height
   size: number;               // text px @1080, clamped 16..120 (UI 18..96)
-  style: BubbleStyle;         // 'white' | 'yellow' | 'pink' | 'lime' | 'black' | 'sky' | 'coral'
+  style: BubbleStyle;         // 'white' | 'yellow' | 'pink' | 'lime' | 'black' | 'sky' | 'coral' | 'blue' | 'kakao'
+  shape?: BubbleShapeKind;    // 'imessage' | 'comic' | 'handdrawn' | 'glass' | 'cloud' | 'burst'; missing → 'imessage'
   tail: BubbleTail;           // 'none' | 'bottom' | 'bottom-left' | 'bottom-right' | 'top' | 'top-left' | 'top-right' | 'left' | 'right'
   rotate: number;             // degrees, clamped ±45 (UI ±24)
   weight?: number;            // missing → 700 (snapped by nearestWeight)
@@ -327,10 +328,27 @@ interface BubbleSticker {
 }
 ```
 
-- Coordinates are **percent of the canvas**, so the same sticker keeps its place across `4:5` / `1:1` / `9:16`. The bubble is clamped inside the canvas (12 px margin + tail room).
-- Fill/text colors come from `BUBBLE_PALETTE` (`src/layout.ts`); `BUBBLE_STYLES`, `BUBBLE_STYLE_LABEL`, `BUBBLE_TAILS`, `BUBBLE_TAIL_LABEL` live in `src/types.ts`.
+- Coordinates are **percent of the canvas**, so the same sticker keeps its place across `4:5` / `1:1` / `9:16`. The bubble is clamped inside the canvas (12 px margin + tail room + the shape's own `bleed`).
+- Fill/text colors come from `BUBBLE_PALETTE` (`src/layout.ts`); `BUBBLE_STYLES`, `BUBBLE_STYLE_LABEL`, `BUBBLE_TAILS`, `BUBBLE_TAIL_LABEL`, `BUBBLE_SHAPES`, `BUBBLE_SHAPE_LABEL`, `BUBBLE_SHAPE_HINT`, `DEFAULT_BUBBLE_SHAPE` live in `src/types.ts`. `blue` is iMessage blue `#0A84FF`, `kakao` is Kakao yellow `#FEE500`.
 - Empty/whitespace text is skipped. Stickers are drawn **last** (over text, decorations, watermark and page number) and are included in PNG/ZIP export because they only add `CardLayout.stickers[]`.
 - Old docs without `stickers` render exactly as before; `layoutCard` always returns `stickers: []`.
+
+#### 3.8b 말풍선 디자인 6종 (`BubbleShape.variant`)
+
+| `shape` | label | 몸통 | 꼬리 | 그림자/테두리 |
+| --- | --- | --- | --- | --- |
+| `imessage` | 아이메시지 | 캡슐(둥글기 `size × 1.2`, 최대 높이의 절반) | 부드러운 훅(베지어) | 드롭 섀도우 + 얇은 테두리 |
+| `comic` | 만화 팝 | 둥근 사각(`size × 0.4`) | 웹툰 칼날 꼬리 | 두꺼운 검정 외곽선(최대 9px) + 솔리드 오프셋 그림자 |
+| `handdrawn` | 손그림 | 불규칙 외곽선(시드 기반 흔들림) + 이중 펜선 | 손그림 손맛 꼬리 | 잉크 펜선(면 색에 따라 밝/어두움) |
+| `glass` | 글래스 | 둥근 사각(`size × 0.6`), 반투명 그라데이션 | 부드러운 훅 | 1.5~3px 흰 테두리 + 은은한 그림자 |
+| `cloud` | 만화 구름 | 몽글이 로브(둘레를 따라 부푼 곡선) | 점점 작아지는 원 2~3개(몸통 **뒤**에 그림) | 회색 외곽선 + 연한 그림자 |
+| `burst` | 만화 외침 | 각도순 별 모양(슈퍼타원 꼭짓점 + 뾰족이) | 별 가장자리를 지나는 긴 꼬리 | 검정 외곽선 + 오프셋 그림자 |
+
+- **몸통과 꼬리는 반드시 하나의 Path2D 로 그린다.** 따로 그리면 두 테두리가 겹쳐 꼬리 밑변에 경계선이 보인다(사용자 지적: "두번째는 그 도형 테두리가 보임"). `bubbleBodyPath()` 가 둥근 사각형 + 꼬리를 이어 붙이고, 그림자도 같은 패스를 평행이동해 채운다.
+- 꼬리 방향은 캔버스를 회전/반전해 처리한다(`bubbleFrame`): 모든 모양은 `tail.side = 'bottom'` 기준으로 그린 뒤 위/왼쪽/오른쪽은 좌표계를 돌린다. 왼쪽·오른쪽 꼬리에서는 사각형의 폭/높이가 바뀌므로 `f.w`/`f.h` 를 쓴다(원본 `s.w`/`s.h` 아님).
+- 모양별 여백·둥글기·꼬리 크기는 `bubbleMetrics(kind, size)` (`src/layout.ts`)가 정하고, `layoutStickers` 가 그 값으로 글자 폭을 잡는다. `BubbleShape.pad` 는 모양이 사각형 밖으로 나가는 거리(구름 몽글이·외침 뾰족이)로, 캔버스 가장자리 클램핑과 미리보기 히트테스트에 쓰인다.
+- `BubbleShape.seed` 는 손그림 흔들림 시드다. 같은 스티커는 늘 같은 모양으로 그려져야 하므로 `id + shape + 크기` 로 만든 결정적 해시를 넣는다.
+- `style.bubbleBody` 로 본문을 감싸는 카드 말풍선(`CardLayout.bubbles[]`)도 같은 `drawBubbleShape()` 를 타고 `variant: 'imessage'` 를 쓴다.
 
 ---
 
@@ -606,10 +624,10 @@ Draw order (after `ctx.setTransform(scale,0,0,scale,0,0)` and `clearRect`):
 1. **Background** — solid fill, or a linear gradient across the canvas diagonal extent with stops `0: from`, `0.42: from`, `0.76: mix(from,to,0.72)`, `1: to`. Angle uses the CSS convention: `dx = sin(θ)`, `dy = −cos(θ)`, so `0°` = bottom→top and `180°` = top→bottom.
 2. **Photo** (if `bgType === 'photo'` and `photo` present) — cover-fit `k = max(w/iw, h/ih) × scale/100`, centered plus `offsetX/Y` percentages, optional `ctx.filter = blur(px)`, then a black overlay at `dim/100` (clamped to 0.92). If the image is not in the cache yet, a `#E7E7E7` placeholder is painted — **preload before export** (`prepareAssets`).
 3. **Ellipses**, then **rounded rects** (`roundRect` with a manual fallback).
-4. **Bubbles** (`CardLayout.bubbles[]`) — a rounded rect plus an optional triangular tail (`tailPath`) at the bottom edge, filled with the same color (body speech-bubble cards, §6.2b).
+4. **Bubbles** (`CardLayout.bubbles[]`) — `drawBubbleShape()`: one `Path2D` per bubble that already contains the body **and** its tail (see §3.8b), filled, stroked, and (for `comic`/`burst`) drawn twice with a solid offset copy behind for the shadow (body speech-bubble cards, §6.2b).
 5. **Text blocks** — per line, per run: highlight rect first, then `strokeText` (if outline **and the run is not a highlight**) and `fillText`, honoring `letterSpacing` char-by-char and `shadowColor/shadowBlur/shadowOffsetX/shadowOffsetY` (offsets default to `0` / `size × 0.05`).
 6. **Chips** — optional alpha (clamped 0.05–1), optional rounded background (pill, optional `bg.tail` triangle), optional `rotate` (°) around the box centre, then text.
-7. **Stickers** (`CardLayout.stickers[]`) — each is a `BubbleShape` (+ optional tail on all four sides) followed by its own `TextBlock`, drawn rotated around the bubble centre. `TextBlock.rotate` and `TextBlock.hollow` (outline-only title) are honoured in step 5.
+7. **Stickers** (`CardLayout.stickers[]`) — each is a `BubbleShape` (6 designs, optional tail on all four sides, §3.8b) followed by its own `TextBlock`, drawn rotated around the bubble centre. `TextBlock.rotate` and `TextBlock.hollow` (outline-only title) are honoured in step 5.
 
 ### 6.4 Fonts must be loaded before drawing
 
@@ -677,15 +695,16 @@ Because the whole document is a JSON blob in `localStorage`, an agent can drive 
 | `[data-testid="watermark-input"]` | `<input type="text">` | watermark text |
 | `[data-testid="preview-canvas"]` | `<canvas width=1080 height=H>` | full-size render of the **current** card; `data-ready="true"` after assets load; `data-stickers="true"` when the card has stickers |
 | `[data-testid="tab-sticker"]` | tab button | 말풍선 스티커 panel |
-| `[data-testid="sticker-add"]`, `sticker-add-big`, `sticker-add-dark` | buttons | append a sticker (default / large lime / small black tilted) |
+| `[data-testid="sticker-add"]`, `sticker-add-big`, `sticker-add-shout`, `sticker-add-dark` | buttons | append a sticker (default iMessage / large comic / cartoon shout / small black tilted) |
 | `[data-testid="sticker-item-{i}"]` | buttons | select the i-th sticker of the current card |
 | `[data-testid="sticker-text"]` | `<textarea>` | sticker text (`\n` allowed) |
 | `[data-testid="sticker-pos-{pos}"]` | buttons | 9 position presets: `top-left` `top-center` `top-right` `mid-left` `mid-center` `mid-right` `bottom-left` `bottom-center` `bottom-right` |
-| `[data-testid="sticker-style-{style}"]` | buttons | `white` `yellow` `pink` `lime` `black` `sky` `coral` |
+| `[data-testid="sticker-style-{style}"]` | buttons | `white` `yellow` `pink` `lime` `black` `sky` `coral` `blue` `kakao` |
+| `[data-testid="sticker-shape-{shape}"]` | buttons | `imessage` `comic` `handdrawn` `glass` `cloud` `burst` (§3.8b) |
 | `[data-testid="sticker-tail-{tail}"]` | buttons | tail direction (§3.8) |
 | `[data-testid="sticker-font"]` | `<select>` | sticker font family |
 | `[data-testid="sticker-copy"]`, `sticker-delete` | buttons | duplicate / remove the selected sticker |
-| `[data-testid="sticker-count"]`, `sticker-style-current`, `sticker-tail-current`, `sticker-empty` | text | readouts |
+| `[data-testid="sticker-count"]`, `sticker-style-current`, `sticker-shape-current`, `sticker-shape-hint`, `sticker-tail-current`, `sticker-empty` | text | readouts |
 | `[data-testid="card-frame"]`, `guides` | wrappers | safe-area overlay when `showGuides` |
 | `[data-testid="thumbs"]`, `[data-testid="thumb-{i}"]` | buttons | thumbnail index `i` is 0-based; clicking selects the card |
 | `[data-testid="thumb-add"]` | button | append an empty body card |
@@ -816,7 +835,7 @@ CHROME_PATH=<chromium> node scripts/font-check.mjs        # 패밀리별 폭·�
 ```
 
 - `check:static` asserts: no absolute asset refs in `dist/index.html`, referenced files exist, `type="module"` present, CSS `url()` refs are relative and exist, ≥ 8 `woff2` files (currently 24 families → 31 woff2 + 6 woff faces), and reports bundle size.
-- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors, the eight layout buttons, per-card recommendation + apply, apply-to-all (verified through `localStorage`), and writes `layout-{preset}.png` from a fixed test doc. The caption block then applies all nine presets one by one, reads the stored `style` back (outline width, shadow blur/offset, `subTagStyle`, `bubbleBody`, `subTagText`, `titleRotate`, `hollow`), proves the canvas changed, and writes `caption-neon.png`, `caption-bubble.png`, `preview-caption.png`, `export-caption.png`. The sticker block then adds a 말풍선, edits its text/color/position/tail, drags it on the preview canvas, duplicates and deletes it (all verified through `localStorage`), and writes `sticker-sample.png`, `preview-sticker.png`, `export-sticker.png`.
+- `e2e` needs `playwright` resolvable and a Chromium binary: `npm i -D playwright && npx playwright install chromium`, then run with `CHROME_PATH=<chromium>` (optionally `PLAYWRIGHT_BROWSERS_PATH`). It writes screenshots/PNGs/ZIP to `tests/artifacts/` and checks mobile 390×844 + desktop 1440×900 layouts, zero console errors, the eight layout buttons, per-card recommendation + apply, apply-to-all (verified through `localStorage`), and writes `layout-{preset}.png` from a fixed test doc. The caption block then applies all nine presets one by one, reads the stored `style` back (outline width, shadow blur/offset, `subTagStyle`, `bubbleBody`, `subTagText`, `titleRotate`, `hollow`), proves the canvas changed, and writes `caption-neon.png`, `caption-bubble.png`, `preview-caption.png`, `export-caption.png`. The sticker block then adds a 말풍선, edits its text/color/position/tail, drags it on the preview canvas, duplicates and deletes it (all verified through `localStorage`), then cycles **all six designs** (`sticker-shape-{shape}`) checking the stored `shape`, the `sticker-shape-current` label and a changed canvas every time, proves the six renders differ from each other and survive a reload, and writes `sticker-sample.png`, `sticker-shape-{shape}.png` (6), `preview-sticker.png`, `export-sticker.png`.
 - `verify-png.py` re-checks the artifacts: 1080×1350 resolution, preview canvas == exported PNG pixel-for-pixel, ZIP contains all cards, blank lines are not highlighted, and the eight layout renders are pairwise different with preset-specific pixel evidence (split accent block, empty magazine top, badge pill, bigger big-cover title, narrower centred quote text, top-heavy `top-hero`, `diagonal` ink top-left + bottom-right with an empty bottom-left), plus the caption presets (lime tilted tag band with a measurable slope, thick black title outline, white speech bubble + tail, dark body bubble) and the sticker card (yellow bubble at its preset position, sticker present in the exported PNG, preview == export).
 
 Deployment is a manual `dist/` + `.nojekyll` push to the `gh-pages` branch. **Documentation-only changes on `main` do not need a redeploy.**

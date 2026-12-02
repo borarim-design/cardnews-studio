@@ -72,7 +72,11 @@ export function Preview({
     for (let i = lay.stickers.length - 1; i >= 0; i -= 1) {
       const s = lay.stickers[i];
       const b = s.bubble;
-      if (p.x >= b.x - 10 && p.x <= b.x + b.w + 10 && p.y >= b.y - 10 && p.y <= b.y + b.h + 34) {
+      const side = b.tail?.side ?? 'bottom';
+      const tailLen = b.tail ? b.tail.h : 0;
+      const ex = 10 + (b.pad ?? 0) + (side === 'left' || side === 'right' ? tailLen : 0);
+      const ey = 10 + (b.pad ?? 0) + (side === 'top' || side === 'bottom' ? tailLen : 0);
+      if (p.x >= b.x - ex && p.x <= b.x + b.w + ex && p.y >= b.y - ey && p.y <= b.y + b.h + ey) {
         dragRef.current = { id: s.id, dx: p.x - (b.x + b.w / 2), dy: p.y - (b.y + b.h / 2) };
         setActive({ x: b.x, y: b.y, w: b.w, h: b.h });
         e.currentTarget.setPointerCapture(e.pointerId);

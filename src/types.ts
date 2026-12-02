@@ -46,8 +46,27 @@ export const SUB_TAG_LABEL: Record<SubTagStyle, string> = {
 /* ---------------------------------------------------------------- 말풍선 스티커 */
 
 /** 말풍선 스티커 색 프리셋 */
-export type BubbleStyle = 'white' | 'yellow' | 'pink' | 'lime' | 'black' | 'sky' | 'coral';
-export const BUBBLE_STYLES: BubbleStyle[] = ['white', 'yellow', 'pink', 'lime', 'black', 'sky', 'coral'];
+export type BubbleStyle =
+  | 'white'
+  | 'yellow'
+  | 'pink'
+  | 'lime'
+  | 'black'
+  | 'sky'
+  | 'coral'
+  | 'blue'
+  | 'kakao';
+export const BUBBLE_STYLES: BubbleStyle[] = [
+  'white',
+  'yellow',
+  'pink',
+  'lime',
+  'black',
+  'sky',
+  'coral',
+  'blue',
+  'kakao',
+];
 export const BUBBLE_STYLE_LABEL: Record<BubbleStyle, string> = {
   white: '화이트',
   yellow: '옐로우',
@@ -56,6 +75,37 @@ export const BUBBLE_STYLE_LABEL: Record<BubbleStyle, string> = {
   black: '블랙',
   sky: '스카이',
   coral: '코랄',
+  blue: '아이 블루',
+  kakao: '카톡 옐로우',
+};
+
+/**
+ * 말풍선 스티커 디자인(모양). 없으면 `imessage` — 옛 저장본도 새 기본 모양으로 그려진다.
+ * ① `imessage` iMessage·카톡 캡슐
+ * ② `comic` 예능·웹툰 팝 아웃라인(몸통+꼬리 한 패스, 솔리드 오프셋 그림자)
+ * ③ `handdrawn` 손그림 다이어리(불규칙 외곽선 + 이중 펜선)
+ * ④ `glass` 글래스·반투명 매거진
+ * ⑤ `cloud` 만화 생각 구름(몽글몽글 + 작은 원 꼬리)
+ * ⑥ `burst` 만화 외침·강조 팡
+ */
+export type BubbleShapeKind = 'imessage' | 'comic' | 'handdrawn' | 'glass' | 'cloud' | 'burst';
+export const BUBBLE_SHAPES: BubbleShapeKind[] = ['imessage', 'comic', 'handdrawn', 'glass', 'cloud', 'burst'];
+export const DEFAULT_BUBBLE_SHAPE: BubbleShapeKind = 'imessage';
+export const BUBBLE_SHAPE_LABEL: Record<BubbleShapeKind, string> = {
+  imessage: '아이메시지',
+  comic: '만화 팝',
+  handdrawn: '손그림',
+  glass: '글래스',
+  cloud: '만화 구름',
+  burst: '만화 외침',
+};
+export const BUBBLE_SHAPE_HINT: Record<BubbleShapeKind, string> = {
+  imessage: '카톡처럼 둥근 캡슐 + 부드러운 그림자',
+  comic: '두꺼운 검정 외곽선 + 통 그림자 (예능 감성)',
+  handdrawn: '삐뚤빼뚤 펜선 두 줄 (다이어리 감성)',
+  glass: '반투명 유리 + 밝은 테두리 (사진 위에)',
+  cloud: '생각 구름 + 동그란 꼬리 3개',
+  burst: '뾰족뾰족 외침 팡!',
 };
 
 /** 말풍선 꼬리 방향 — 꼬리는 몸통 바깥으로 튀어나온다. */
@@ -106,6 +156,8 @@ export interface BubbleSticker {
   /** 글자 크기 px @1080 (18~96) */
   size: number;
   style: BubbleStyle;
+  /** 말풍선 디자인. 없으면(옛 저장본) `imessage`. */
+  shape?: BubbleShapeKind;
   tail: BubbleTail;
   /** 기울기 도(°) — 시계방향 양수, -24~24 */
   rotate: number;
