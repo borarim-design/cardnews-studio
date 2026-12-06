@@ -24,7 +24,7 @@ React + TypeScript + Vite 로 만들었고, 서버 없이 브라우저에서만 
 | 렌더링 | `layoutCard()` → `layoutFor()`/`prepareAssets()` → `drawLayout()` — 미리보기와 PNG 가 같은 함수·같은 1080 기준 좌표 |
 | 연동 경로 A | 헤드리스 브라우저(Playwright): `localStorage` 에 `Doc` 주입 → 새로고침 → `[data-testid="preview-canvas"]` 추출 또는 `[data-testid="export-zip"]` 다운로드 (코드 수정 불필요) |
 | 연동 경로 B | 모듈 재사용/JSON Import: `autogen.ts`·`layout.ts`·`render.ts` 재사용, URL query·JSON import 를 추가할 때 건드릴 파일(`doc.ts`, `App.tsx`) 명시 |
-| 검증 | `npm run typecheck` · `npm run build` · `npm run check:static`(빌드 후) · `npm run e2e` · `python3 scripts/verify-png.py` |
+| 검증 | `npm run typecheck` · `npm run build` · `npm run check:static`(빌드 후) · `npm run e2e` · `node scripts/copy-check.mjs`(이미지 복사) · `python3 scripts/verify-png.py` |
 
 > 에이전트에게 넘길 때는 `AGENTS.md` 하나만 주면 됩니다. 사람이 읽는 사용법은 아래에 이어집니다.
 
@@ -45,6 +45,7 @@ React + TypeScript + Vite 로 만들었고, 서버 없이 브라우저에서만 
 | 캐러셀 자동 요소 | `@계정` 워터마크, `1/N` 페이지 번호(숫자만/알약 배지) 토글 + 9개 위치 선택 |
 | 비율·안전영역 | 4:5(1080×1350) · 1:1(1080×1080) · 9:16(1080×1920) + 인스타 안전영역 가이드 오버레이(내보내기에는 미포함) |
 | 내보내기 | 현재 장 PNG(정확히 1080×H), 전체 ZIP, 전체 개별 PNG(순차) — 모두 `document.fonts` 로딩 후 Canvas 렌더링 |
+| 📋 이미지 복사 | 현재 장을 PNG 로 그려 클립보드에 바로 복사 — 네이버 블로그 편집기에 ⌘V/Ctrl+V 로 붙이면 **대표 이미지**로 잡힌다. 상단바·비율 패널·내보내기 시트에 버튼, 미지원/권한 거부 시 PNG 저장 폴백 안내 |
 | 자동 저장 | localStorage 에 작업 내용을 자동 저장 |
 
 ## 화면
@@ -85,6 +86,10 @@ npm run check:static
 #    playwright 는 저장소 의존성에 넣지 않았습니다.
 npm i -D playwright && npx playwright install chromium
 CHROME_PATH=<chromium 경로> npm run e2e
+
+# 2-1) 이미지 복사 전용 검증 — 클립보드에 실제 1080×H PNG 가 들어가는지까지 확인
+CHROME_PATH=<chromium 경로> node scripts/copy-check.mjs                 # 로컬 dist
+CHROME_PATH=<chromium 경로> LIVE_URL=https://borarim-design.github.io/cardnews-studio/ OUT_DIR=browser/cardnews-live node scripts/copy-check.mjs
 
 # 3) PNG 픽셀 검증 (해상도, 미리보기=내보내기, ZIP 내용, 빈 줄 형광펜, 레이아웃 8종, 자막 프리셋)
 python3 scripts/verify-png.py

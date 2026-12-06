@@ -5,6 +5,9 @@ import { getTheme, styleFromTheme } from './themes';
 import { applyRecommendedLayouts, generateCards, recommendLayout } from './autogen';
 import { LAYOUT_PRESET_LABEL, RATIO_H } from './layout';
 import {
+  ClipboardCopyError,
+  clipboardSupported,
+  copyCardToClipboard,
   downloadBlob,
   exportAllSequential,
   exportAllZip,
@@ -48,10 +51,10 @@ export default function App() {
   );
   const card = doc.cards[index] ?? doc.cards[0];
 
-  const notify = useCallback((msg: string) => {
+  const notify = useCallback((msg: string, ms = 2400) => {
     setToast(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
+    toastTimer.current = window.setTimeout(() => setToast(null), ms);
   }, []);
 
   useEffect(() => {
@@ -233,6 +236,32 @@ export default function App() {
     [busy, doc, index, notify],
   );
 
+  /** 현재 장을 PNG 로 그려 클립보드에 복사 — 블로그 편집기에 그대로 붙여넣기 */
+  const onCopyImage = useCallback(async () => {
+    if (busy) return;
+    if (!clipboardSupported()) {
+      notify('이 브라우저는 이미지 복사를 지원하지 않아요 · PNG 저장을 이용해 주세요', 4000);
+      return;
+    }
+    // ⚠️ await 없이 바로 호출해야 클릭 제스처 안에서 clipboard.write 가 실행된다(Safari).
+    setBusy('copy');
+    try {
+      await copyCardToClipboard(doc, index);
+      setSheet(false);
+      notify('블로그 편집기에 ⌘V / Ctrl+V로 바로 붙여넣으세요 (대표 이미지 지정 가능)', 4200);
+    } catch (e) {
+      const denied = e instanceof ClipboardCopyError && e.reason === 'denied';
+      notify(
+        denied
+          ? '클립보드 권한이 막혀 있어요 · PNG 저장으로 받아 주세요'
+          : '이미지를 복사하지 못했어요 · PNG 저장으로 받아 주세요',
+        4200,
+      );
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, doc, index, notify]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -256,6 +285,18 @@ export default function App() {
         <span className="pill" data-testid="card-count">
           {doc.cards.length}장 · {doc.ratio}
         </span>
+        <button
+          type="button"
+          className="btn copy-btn"
+          data-testid="copy-image"
+          aria-label="현재 장 이미지 복사"
+          title="현재 장을 클립보드에 복사해 블로그에 바로 붙여넣기"
+          onClick={onCopyImage}
+          disabled={!!busy}
+        >
+          {busy === 'copy' ? <span className="spinner" /> : <span aria-hidden="true">📋</span>}
+          <span className="copy-btn-label">이미지 복사</span>
+        </button>
         <button type="button" className="btn primary" data-testid="open-export" onClick={() => setSheet(true)}>
           PNG 저장
         </button>
@@ -329,12 +370,22 @@ export default function App() {
             {tab === 'sticker' && (
               <StickerPanel card={card} style={card.style} updateCard={updateCard} notify={notify} />
             )}
-            {tab === 'frame' && <FramePanel doc={doc} updateDoc={updateDoc} onExport={runExport} busy={busy} />}
+            {tab === 'frame' && (
+              <FramePanel doc={doc} updateDoc={updateDoc} onExport={runExport} onCopy={onCopyImage} busy={busy} />
+            )}
           </div>
         </aside>
       </div>
 
-      <ExportSheet open={sheet} doc={doc} busy={busy} onClose={() => setSheet(false)} onExport={runExport} />
+      <ExportSheet
+        open={sheet}
+        doc={doc}
+        busy={busy}
+        copySupported={clipboardSupported()}
+        onCopy={onCopyImage}
+        onClose={() => setSheet(false)}
+        onExport={runExport}
+      />
       {toast && (
         <div className="toast" data-testid="toast" role="status">
           {toast}

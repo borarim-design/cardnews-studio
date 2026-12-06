@@ -70,6 +70,57 @@ export function exportFileName(doc: Doc, index: number): string {
   return `cardnews_${ratio}_${String(index + 1).padStart(2, '0')}.png`;
 }
 
+/* --------------------------------------------------------------- 클립보드 */
+
+export type ClipboardFailure = 'unsupported' | 'denied' | 'failed';
+
+export class ClipboardCopyError extends Error {
+  reason: ClipboardFailure;
+  constructor(reason: ClipboardFailure, message: string) {
+    super(message);
+    this.name = 'ClipboardCopyError';
+    this.reason = reason;
+  }
+}
+
+/** Safari 는 ClipboardItem/이미지 쓰기 지원 여부가 버전마다 달라 미리 확인한다. */
+export function clipboardSupported(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    typeof ClipboardItem !== 'undefined' &&
+    !!navigator.clipboard &&
+    typeof navigator.clipboard.write === 'function'
+  );
+}
+
+/**
+ * 현재 장을 PNG 로 그려 클립보드에 넣는다. 네이버 블로그 편집기에 붙여넣으면
+ * 대표 이미지로 잡히도록 투명도·색 프로파일 없는 순수 image/png Blob 을 쓴다.
+ *
+ * 클릭 이벤트(사용자 제스처) 안에서 **동기적으로** 호출해야 한다.
+ * 렌더링(Promise)을 ClipboardItem 에 그대로 넘겨 write 를 먼저 호출하면
+ * Safari·Chrome 의 “제스처 안에서 쓰기” 정책을 통과한다.
+ */
+export function copyCardToClipboard(doc: Doc, index: number): Promise<void> {
+  if (!clipboardSupported()) {
+    return Promise.reject(new ClipboardCopyError('unsupported', '이 브라우저는 이미지 클립보드 복사를 지원하지 않아요'));
+  }
+  const png = (async () => {
+    await prepareAssets(doc);
+    return canvasToBlob(renderCardCanvas(doc, index, 1));
+  })();
+  // ClipboardItem 이 소비하지 않는 경로에서도 미처리 거부 경고가 콘솔에 남지 않게 한다.
+  void png.catch(() => undefined);
+  const item = new ClipboardItem({ 'image/png': png });
+  return navigator.clipboard.write([item]).catch((e: unknown) => {
+    const name = (e as { name?: string })?.name ?? '';
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      throw new ClipboardCopyError('denied', '브라우저가 클립보드 쓰기를 막았어요');
+    }
+    throw new ClipboardCopyError('failed', (e as Error)?.message || '클립보드에 복사하지 못했어요');
+  });
+}
+
 /* --------------------------------------------------------------- 다운로드 */
 
 export function downloadBlob(blob: Blob, filename: string): void {

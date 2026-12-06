@@ -6,11 +6,13 @@ export function FramePanel({
   doc,
   updateDoc,
   onExport,
+  onCopy,
   busy,
 }: {
   doc: Doc;
   updateDoc: (patch: Partial<Doc>) => void;
   onExport: (kind: 'current' | 'zip' | 'seq' | 'open') => void;
+  onCopy: () => void;
   busy: string | null;
 }) {
   const guide = safeGuide(doc.ratio);
@@ -113,6 +115,9 @@ export function FramePanel({
           {RATIO_LABEL[doc.ratio]} · 화면 미리보기와 같은 렌더러로 그려 픽셀이 일치합니다.
         </div>
         <div className="sheet-actions">
+          <button type="button" className="btn copy-btn block" data-testid="copy-image-frame" onClick={onCopy} disabled={!!busy}>
+            {busy === 'copy' ? <span className="spinner" /> : '📋'} 현재 장 이미지 복사 (블로그 붙여넣기)
+          </button>
           <button type="button" className="btn primary block" data-testid="export-current" onClick={() => onExport('current')} disabled={!!busy}>
             {busy === 'current' ? <span className="spinner" /> : '🖼'} 현재 장 PNG 저장
           </button>
