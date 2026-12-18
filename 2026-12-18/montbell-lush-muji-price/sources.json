@@ -1,0 +1,20 @@
+{
+  "topic": "몽벨·러쉬·무인양품 일본에서 사면 진짜 쌀까? 한국 정가 vs 일본 면세가 팩트체크",
+  "notion_page": "435d8eea-904f-8129-91ab-c3d91572bff9",
+  "collected_at": "2026-12-18T10:05:00+09:00",
+  "items": [
+    {"file": "01-montbell-kr-product-jbwjwmdj083.png", "source": "https://www.montbell.co.kr/shop/item.php?it_id=JBWJWMDJ083", "note": "몽벨 코리아 수페리어 다운 자켓 남 2 (JBWJWMDJ083) 259,000원"},
+    {"file": "02-montbell-kr-lineup-prices.png", "source": "https://www.montbell.co.kr/shop/event.php?ev_id=1788145393", "note": "수페리어 다운 자켓 259,000 / 수페리어 다운 파카 299,000 / 플라즈마 1000 다운 자켓 369,000 / 플라즈마 1000 알파인 파카 549,000원"},
+    {"file": "03-montbell-jp-yodobashi-1101661.png", "source": "https://www.yodobashi.com/?word=1101661", "note": "요도바시 온라인 '1101661' 검색 결과 1건 — スペリオダウン ジャケット Men's XL 19,500엔(세금 포함), 3% 포인트(2024/10/29 등록)"},
+    {"file": "04-lush-kr-dirty-200ml.png", "source": "https://brand.naver.com/lush/category/1d037bc1e567491a9d077bed42312c45", "note": "러쉬코리아 공식 스토어 더티 보디 스프레이 200ml 70,000원"},
+    {"file": "05-lush-kr-magnaminty-315g.png", "source": "https://brand.naver.com/lush/search?q=매그너민티", "note": "마스크 오브 매그너민티(파워 마스크) 315g 44,000원, 125g 22,000원 (국내제조/셀프 프리저빙)"},
+    {"file": "06-lush-jp-dirty-200ml.png", "source": "https://www.lush.com/jp/ja/p/dirty-body-spray", "note": "러쉬 일본 공식몰 Dirty ボディスプレー 200ml 6,200엔(세금 포함). 마스크 오브 매그너민티는 일본 공식몰 검색 결과 없음"},
+    {"file": "07-muji-kr-bostonbag-36l.png", "source": "https://mujikorea.co.kr/products/search?keyword=발수 포케터블 보스턴백", "note": "무인양품 코리아 발수 포케터블 보스턴백 36L용 39,900원"},
+    {"file": "08-muji-kr-mesh-case-L.png", "source": "https://mujikorea.co.kr/products/search?keyword=입체 메쉬 케이스", "note": "폴리에스터 입체 메쉬 케이스 L 12,900원 (M 9,900원, S 7,900원)"},
+    {"file": "09-muji-kr-sensitive-skin-300ml.png", "source": "https://mujikorea.co.kr/products/view/1003380", "note": "민감성 피부용 스킨 촉촉한 타입 300mL 7,900원 (고보습 9,900원)"},
+    {"file": "10-muji-jp-bostonbag-36l-rakuten.png", "source": "https://search.rakuten.co.jp/search/mall/無印良品+波水ポケッタブルボストンバッグ+36L/", "note": "일본 판매가 3,990엔 — 무인양품 일본 공식 온라인스토어가 점검 중이라 라쿠텐 판매처 화면으로 대체"},
+    {"file": "11-muji-jp-mesh-case-L-rakuten.png", "source": "https://search.rakuten.co.jp/search/mall/無印良品+立体メッシュケース+L/", "note": "일본 판매가 990엔(+배송 500엔)"},
+    {"file": "12-muji-jp-skin-300ml-rakuten.png", "source": "https://search.rakuten.co.jp/search/mall/無印良品+敏感肌化粧水+300mL/", "note": "일본 판매가 しっとり 300mL 790엔 / 高保湿 300mL 990엔"},
+    {"file": "00-blog-thumbnail.png", "source": "https://www.montbell.co.kr/data/item/product/JBWJWMDJ083_1000x1000_01.jpg", "note": "몽벨 코리아 공식 수페리어 다운 자켓 제품컷을 배경으로 thumbnail-maker.html로 렌더링한 1:1 대표 썸네일(900x900)"}
+  ]
+}

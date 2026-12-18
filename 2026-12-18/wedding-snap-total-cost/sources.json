@@ -1,0 +1,15 @@
+{
+  "topic": "야외·제주 웨딩스냅 진짜 총비용 얼마? 촬영비 외 출장비·헬퍼·헤메 추가금 비교",
+  "notion_page": "435d8eea-904f-819f-a2a9-e13e8be36b40",
+  "collected_at": "2026-12-18T10:00:00+09:00",
+  "items": [
+    {"file": "01-jeju-joyhour-price-table.png", "source": "https://www.joyhour.net/services/jeju/", "note": "조이아워 제주 공식 상품·가격 (해피아워 770,000원 / 올데이 1,100,000원 / 사진+드론 1,900,000원, 사진·영상 부가세 포함)"},
+    {"file": "02-seoul-feelchive-price-A.png", "source": "https://feelchive.net/reservation", "note": "필카이브 예약 안내 — 수도권 밖 출장비 발생, A타입 정가 40만→프로모션 35만→최대 할인 30만"},
+    {"file": "03-seoul-feelchive-price-BC.png", "source": "https://feelchive.net/reservation", "note": "필카이브 B타입 정가 65만→최대 60만, SNS·블로그 리뷰 할인 조건"},
+    {"file": "04-seoul-feelchive-extra-fees.png", "source": "https://feelchive.net/reservation", "note": "필카이브 추가금 — 상세보정본 추가 장당 20,000원, 선보정 15,000원, RAW 미제공"},
+    {"file": "05-bouquet-lesfleurs-price.png", "source": "https://lesfleurs.co.kr/wedding/bouquet", "note": "레플레르(lesfleurs) 부케 가격 안내 — 본식 15만, 촬영 메인 15만, 서브 7.5만, 온리로즈 10만, 생화꽃다발 5만~"},
+    {"file": "06-bouquet-floweranbu.png", "source": "https://floweranbu.co.kr/wedding.html", "note": "꽃안부 본식 부케 16만~22만, 리시버 화이트 9.9만"},
+    {"file": "07-bouquet-idus-rental.png", "source": "https://www.idus.com/v2/product/77e4c552-eb02-4006-8e1b-dad36a54dd68", "note": "아이디어스 [대여] 호접란 드롭 부케(조화) 39,000원→27,000원"},
+    {"file": "00-blog-thumbnail.png", "source": "https://youinsnap.imweb.me/jeju", "note": "유인스냅 제주 공식 페이지 야외 커플 컷을 배경으로 thumbnail-maker.html로 렌더링한 1:1 대표 썸네일(900x900)"}
+  ]
+}
