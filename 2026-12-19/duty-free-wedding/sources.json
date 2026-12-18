@@ -1,0 +1,27 @@
+{
+  "page": "면세점 웨딩 혜택 총정리 | 쿠폰 100만원 받아도 못 쓰는 이유 (롯데·신라·신세계·현대)",
+  "notion_page_id": "431d8eea-904f-810f-be5e-dcb6315678a9",
+  "collected_at": "2026-12-19T07:00:00+09:00",
+  "rule": "공식 사이트 화면 캡처만 사용. 개인 블로그·카페 이미지 없음. 계정·여권·적립금 잔액 등 개인정보는 캡처에 포함하지 않음(필요 시 상단 계정 영역 크롭).",
+  "items": [
+    {"file": "00-blog-thumbnail.png", "cut": "대표 썸네일", "what": "썸네일 메이커(thumbnail-maker.html)로 제작한 900×900 1:1 썸네일", "bg": "Pexels 36437176 (공항 면세점 코스메틱 매장, 무료 라이선스)", "bg_url": "https://www.pexels.com/photo/modern-perfume-and-cosmetics-store-interior-in-london-36437176/"},
+    {"file": "01-lotte-wedding-cert.png", "cut": "컷1", "what": "롯데면세점 웨딩 혜택 — 청첩장 등록안내(배우자정보·결혼예정일·출국예정일 입력 조건, 웨딩홈페이지 등록)", "source_url": "https://kor.lottedfs.com/kr/event/eventDetail?evtDispNo=1041933"},
+    {"file": "02-shinsegae-wedding-press.png", "cut": "컷1", "what": "신세계면세점 웨딩페어 공식 보도자료 — 청첩장 인증 시 골드 멤버십(최대 15%)·BLACK PASS 90일(최대 20%)·온라인 9% 쿠폰·쇼핑지원금 66만 원", "source_url": "https://www.shinsegaegroupnewsroom.com/honeymoon-preparation-newlyweds-wedding-fair/"},
+    {"file": "03-hyundai-wedding-cert.png", "cut": "컷1", "what": "현대면세점 웨딩숍 — 혜택 대상(인증일 기준 예식일 D-365 이내) + 인증 방법(회원가입→혜택 인증→배우자 제작서 or 청첩장 이미지 등록)", "source_url": "https://www.hddfs.com/shop/op/weds/wedsShop.do"},
+    {"file": "04-shilla-talk-student.png", "cut": "컷1", "what": "신라면세점 톡학생증 연동 이벤트 — STUDENT PASS by SHILLA, 골드플러스 등급 업그레이드 안내", "source_url": "https://m.shilladfs.com/estore/kr/ko/event/kakaoStudent"},
+    {"file": "05-lotte-login-tabs.png", "cut": "컷2", "what": "롯데면세점 로그인 화면 — L.POINT 통합회원 / 롯데인터넷면세점회원 / 비회원 탭 분기", "source_url": "https://kor.lps.lottedfs.com/kr/member/login"},
+    {"file": "06-hyundai-login-tabs.png", "cut": "컷2", "what": "현대면세점 로그인 화면 — H.Point통합회원 / 면세점간편회원 탭 분기", "source_url": "https://www.hddfs.com/shop/mm/mbshAuca/addLgin.do"},
+    {"file": "07-skt-membership-lotte.png", "cut": "컷3", "what": "SKT T멤버십 × 롯데면세점 — GOLD 등업(최대 15%) + 제휴쿠폰 최대 $56 · L.POINT 중복 사용 불가", "source_url": "https://sktmembership.tworld.co.kr/mps/pc-bff/benefitbrand/detail.do?brandId=1054"},
+    {"file": "08-skt-membership-hyundai.png", "cut": "컷3", "what": "SKT T멤버십 × 현대면세점 — GOLD 등업(최대 15%) + 온라인몰/인천공항점 쿠폰, 제휴 등급 상향 시 H.oney·H.Point 전용 혜택 미제공", "source_url": "https://sktmembership.tworld.co.kr/mps/pc-bff/benefitbrand/detail.do?brandId=5517"},
+    {"file": "09-lotte-coupon-same-day-expiry.png", "cut": "컷4", "what": "롯데면세점 웨딩 스페셜쿠폰 — 청첩장 승인 후 스페셜쿠폰 최대 $107 구간표, ID당 1일 1회 발급", "source_url": "https://kor.lottedfs.com/kr/event/eventDetail?evtDispNo=1041933"},
+    {"file": "10-hyundai-wedding-tier.png", "cut": "컷4", "what": "현대면세점 웨딩 인증 자동 승급 — 블랙 등급 체험권 90일 / 골드 등급 체험권 2년 + 추가 적립금·쿠폰 혜택(지급일로부터 30일 사용)", "source_url": "https://www.hddfs.com/shop/op/weds/wedsShop.do"},
+    {"file": "11-kix-reservation-cutoff.png", "cut": "컷5", "what": "KIX DUTY FREE 공식 FAQ(Reservations) — 출발 25일 전~전날 17시 주문, 0~7시 출발편은 이틀 전 17시, Same Day Pickup은 3시간 전, T2 출발객 이용 불가", "source_url": "https://www.kixdutyfree.jp/en/faq-details/?q=Reservations"},
+    {"file": "12-kix-pickup-counter.png", "cut": "컷5", "what": "KIX DUTY FREE 공식 예약 픽업(인도) 카운터 안내 — 실제 카운터 사진과 픽업 절차", "source_url": "https://www.kixdutyfree.jp/en/store-preorder-pickup.html"},
+    {"file": "13-shinsegae-naver-black-upgrade.png", "cut": "컷3", "what": "신세계면세점 네이버 멤버십 회원 전용 혜택 — BLACK 등급업, 최대 20% 할인, 유지기간 1년(2026.05.01~2027.04.30)", "source_url": "https://www.ssgdfs.com/kr/event/initEventDetail?event_no=E250258715"}
+  ],
+  "notes": [
+    "현대면세점 웨딩 페이지의 적립금·쿠폰 유의사항은 10-hyundai-wedding-tier.png 하단에 함께 담겨 있습니다.",
+    "롯데 스페셜쿠폰의 '사용기간: 발급일로부터 당일' 문구는 09번 캡처 하단에 이어지며, 본문 근거로는 09 + 10 두 장을 함께 쓰면 됩니다.",
+    "모든 캡처는 2026-12-19 07:00~07:40 KST에 로그인 없이 열리는 공개 페이지에서 촬영했습니다(일부는 사이트 기본 노출 환율·공지만 포함)."
+  ]
+}

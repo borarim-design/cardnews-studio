@@ -1,0 +1,23 @@
+{
+  "page": "[합본] 오사카 신사이바시 중고명품 성지 & 시세 비교 총정리 (@hongdadak · @dulry)",
+  "notion_page_id": "425d8eea-904f-81fa-91d6-e350f4a22b8a",
+  "collected_at": "2026-12-19T07:00:00+09:00",
+  "rule": "공식 사이트·공식 지도 화면 캡처만 사용. 개인 블로그·카페 이미지 없음.",
+  "items": [
+    {"file": "00-blog-thumbnail.png", "cut": "대표 썸네일", "what": "썸네일 메이커(thumbnail-maker.html)로 제작한 900×900 1:1 썸네일", "bg": "Pexels 6648416 (가죽 가방 매장 진열, 무료 라이선스)", "bg_url": "https://www.pexels.com/photo/leather-bags-on-wooden-shelves-6648416/"},
+    {"file": "01-gmaps-shinsaibashi-usedluxury.png", "cut": "컷1", "what": "구글맵 '중고브랜드 心斎橋' 검색 지도 — KOMEHYO心斎橋店(心斎橋筋1-5-31), 大黒屋ブランド館心斎橋店(心斎橋筋2-6-1), ブランドオフ心斎橋店 등 핀 표시", "source_url": "https://www.google.com/maps/search/中古ブランド+心斎橋"},
+    {"file": "02-gmaps-2ndstreet-stores.png", "cut": "컷1", "what": "구글맵 'セカンドストリート 心斎橋' 검색 지도 — 心斎橋店(心斎橋筋2-3-27)·心斎橋南店(2-5-3 2F)·心斎橋中央店(2-8-7 2F) 등 5개 점포 핀", "source_url": "https://www.google.com/maps/search/セカンドストリート+心斎橋"},
+    {"file": "03-gmaps-ragtag.png", "cut": "컷1", "what": "구글맵 RAGTAG 心斎橋店 — 주소 心斎橋筋1-4-29 코코테라스心斎橋 1F, 영업 11:30~", "source_url": "https://www.google.com/maps/place/RAGTAG+心斎橋店"},
+    {"file": "04-aacd-2ndstreet-store-record.png", "cut": "컷2", "what": "AACD(일본유통자주관리협회) 공식점포 기록 — セカンドストリート心斎橋店 주소 心斎橋筋2-3-27, TEL 06-6484-0170, 법인 株式会社セカンドストリート, 업태 중고", "source_url": "https://www.aacd.gr.jp/store/21949"},
+    {"file": "05-brandoff-chanel-premiere-rankA.png", "cut": "컷3·컷4", "what": "브랜드오프 공식 온라인스토어 샤넬 프리미에르 락(H5583) — 판매가 ¥260,000(세금 포함), 상품상태 RANK A, 부속품 保存箱·ギャランティ·12개월 보증", "source_url": "https://www.brandoff-store.com/Form/Product/ProductDetail.aspx?cat=120&pid=2101220297008&shop=0"},
+    {"file": "06-brandoff-hermes-gardenparty-rankB.png", "cut": "컷4", "what": "브랜드오프 공식 온라인스토어 에르메스 가든파티 PM(에크류 에벤느) — 판매가 ¥200,000(세금 포함), RANK B, 각인 □I(2005년), 부속품 없음", "source_url": "https://www.brandoff-store.com/Form/Product/ProductDetail.aspx?cat=100104&pid=2101219824130&shop=0"},
+    {"file": "07-brandoff-condition-rank-table.png", "cut": "컷3", "what": "브랜드오프 공식 상품 상태 등급표 — 신품/미사용품/RANK A(사용감 적은 중고)/RANK B(사용감 있는 중고)/RANK C(사용감 강한 중고), 부속품 상태는 등급에 미포함", "source_url": "https://www.brandoff-store.com/Page/item_guide.aspx"},
+    {"file": "08-japan-customs-refund.png", "cut": "컷5", "what": "일본 세관(Japan Customs) 공식 Tax Exemption (Refund) Program — 2026년 11월 1일 이후 리펀드 방식 개요·세관 확인 절차", "source_url": "https://www.customs.go.jp/kaigairyoko/taxrefund.htm"},
+    {"file": "09-mlit-refund-flow.png", "cut": "컷5", "what": "관광청(MLIT) 소비세 면세점 사이트 여행자용 페이지 — 2026년 11월 1일 구입분부터 리펀드 방식, 구입일로부터 90일 이내 출국 시 세관 확인 후 환급 흐름도", "source_url": "https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00021.html"}
+  ],
+  "notes": [
+    "2ndstreet.jp(세컨드스트리트 공식몰)는 이 환경에서 Akamai 403(Access Denied)으로 전 페이지 접속이 막혀, 매장 정보는 AACD 공식 등록 기록과 구글맵으로 대체했습니다. 공식몰 상품·가격 화면은 확보하지 못했습니다.",
+    "komehyo.jp(코메효 공식몰)는 2026-12-19 07:30 기준 전 페이지가 'システムメンテナンス' 또는 500(세션 오류)로 응답해 상품 상세 캡처를 확보하지 못했습니다. 매장 위치·정보는 01 캡처(구글맵)에 포함되어 있습니다.",
+    "가격은 캡처 시점(2026-12-19) 판매가이며, 중고 상품은 재고에 따라 수시로 바뀝니다."
+  ]
+}
